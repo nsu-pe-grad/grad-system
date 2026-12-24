@@ -1,0 +1,4 @@
+node_modules/
+.netlify/
+.sig.json
+*.local

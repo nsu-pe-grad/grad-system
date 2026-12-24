@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบบัณฑิตศึกษา คณะพลศึกษา</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=Prompt:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--g:#0b6b3a;--gd:#0b3d2a;--y:#ffd76a;--bg:#f4f8f5;--t:#1d2b24;--m:#5b6e65;--bd:#d7e3dc;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:17px/1.6 Sarabun,system-ui,sans-serif;color:var(--t);background:var(--bg)}
+header{background:var(--gd);color:#fff;padding:14px 18px}header .in{max-width:980px;margin:0 auto;display:flex;gap:12px;align-items:center}
+header img{width:46px;height:46px;border-radius:50%;background:#fff}header h1{font:600 20px Prompt,sans-serif;margin:0}header .s{font-size:14px;color:#cfe8d9}
+main{max-width:980px;margin:22px auto;padding:0 14px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:14px;padding:22px;margin-bottom:16px}
+.narrow{max-width:480px;margin:0 auto}
+h2{font:600 21px Prompt,sans-serif;margin:0 0 12px;color:var(--gd)}h3{font:600 17px Prompt,sans-serif;margin:16px 0 8px}
+label{display:block;font-weight:600;font-size:15px;margin:10px 0 4px}
+input,select{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--bd);border-radius:9px;background:#fff}
+input:focus,select:focus{outline:2px solid var(--g);border-color:var(--g)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1 1 140px}
+.btn{font:inherit;font-weight:600;padding:9px 16px;border-radius:9px;border:1px solid var(--bd);background:#fff;cursor:pointer;color:var(--t)}
+.btn.p{background:var(--g);border-color:var(--g);color:#fff}.btn.y{background:var(--y);border-color:#e9c14f;color:var(--gd)}.btn.d{color:var(--bad);border-color:#f0c5c2}.btn.s{padding:4px 10px;font-size:14px}
+.btn:disabled{opacity:.55;cursor:default}.full{width:100%;margin-top:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{color:var(--m);font-size:14px}.err{color:var(--bad);font-size:15px;min-height:1.2em;margin-top:8px}
+.ok{background:#e7f5ec;border:1px solid #b9e0c8;border-radius:10px;padding:10px 12px}
+.warn{background:#fff7dc;border:1px solid #f0dc9c;border-radius:10px;padding:10px 12px}
+.or{display:flex;align-items:center;gap:10px;color:var(--m);font-size:14px;margin:14px 0}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--bd)}
+.gbtn{display:flex;gap:10px;align-items:center;justify-content:center;width:100%}
+a{color:var(--g)}.links{display:flex;justify-content:space-between;margin-top:12px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--m);font-weight:600}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:20px;background:#eef3f0}.t-ok{background:#e1f3e7;color:#0b6b3a}.t-warn{background:#fff1c7;color:#7a5a00}.t-bad{background:#fde2df;color:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.scroll{overflow-x:auto}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.big a{display:block;text-decoration:none;color:inherit}.big .card:hover{border-color:var(--g)}
+[hidden]{display:none!important}
+</style></head><body>
+<header><div class="in"><img src="/logo.png" alt="ตรามหาวิทยาลัยการกีฬาแห่งชาติ"><div><h1>ระบบบัณฑิตศึกษา คณะพลศึกษา</h1><div class="s">มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี</div></div></div></header>
+<main id="app"><div class="card narrow"><p>กำลังโหลด…</p></div></main>
+<script src="/shim.js"></script>
+<script>
+const $=s=>document.querySelector(s);const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const app=$("#app");let ME=null,SET={};
+const GICON='<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+const PREFIX=["นาย","นาง","นางสาว","ว่าที่ร้อยตรี","ว่าที่ร้อยตรีหญิง","จ่าสิบเอก","สิบเอก","ร้อยตรี","ร้อยโท","ร้อยเอก","ดร."];
+const googleOn=()=>!!(SET.external&&SET.external.google);
+const busy=async(btn,fn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent="กำลังดำเนินการ…";try{await fn()}finally{btn.disabled=false;btn.textContent=t}};
+
+function viewLogin(msg){app.innerHTML=`<div class="card narrow"><h2>เข้าสู่ระบบ</h2>${msg?`<div class="ok">${esc(msg)}</div>`:""}
+ <label for="em">อีเมล</label><input id="em" type="email" autocomplete="email"><label for="pw">รหัสผ่าน</label><input id="pw" type="password" autocomplete="current-password">
+ <button class="btn p full" id="go">เข้าสู่ระบบ</button><div class="err" id="er"></div>
+ ${googleOn()?`<div class="or">หรือ</div><button class="btn gbtn" id="gg">${GICON} เข้าสู่ระบบด้วย Google</button>`:""}
+ <div class="links"><a href="#" id="toSign">สมัครใช้งาน</a><a href="#" id="toFor">ลืมรหัสผ่าน</a></div></div>
+ <p class="hint" style="text-align:center">สำหรับนักศึกษาปริญญาโท สาขาวิชาพลศึกษา และเจ้าหน้าที่งานบัณฑิตศึกษา</p>`;
+ const go=()=>busy($("#go"),async()=>{$("#er").textContent="";try{await GS.login($("#em").value.trim(),$("#pw").value);route()}catch(e){$("#er").textContent=e.message}});
+ $("#go").onclick=go;$("#pw").onkeydown=e=>{if(e.key==="Enter")go()};$("#toSign").onclick=e=>{e.preventDefault();viewSignup()};$("#toFor").onclick=e=>{e.preventDefault();viewForgot()};if($("#gg"))$("#gg").onclick=()=>GS.google();$("#em").focus()}
+
+function profFields(p){p=p||{};return`<div class="row"><div><label for="pf">คำนำหน้า</label><input id="pf" list="pfl" value="${esc(p.prefix)}" placeholder="เช่น นางสาว"><datalist id="pfl">${PREFIX.map(x=>`<option value="${x}">`).join("")}</datalist></div><div><label for="fn">ชื่อ</label><input id="fn" value="${esc(p.first)}"></div><div><label for="ln">นามสกุล</label><input id="ln" value="${esc(p.last)}"></div></div>
+ <div class="row"><div><label for="cd">รหัสนักศึกษา</label><input id="cd" value="${esc(p.code)}" placeholder="เช่น M66151301007" autocapitalize="characters"></div><div><label for="ph">เบอร์โทร</label><input id="ph" value="${esc(p.phone)}" inputmode="tel"></div></div>`}
+const readProf=()=>({prefix:$("#pf").value.trim(),first:$("#fn").value.trim(),last:$("#ln").value.trim(),code:$("#cd").value.trim().toUpperCase().replace(/\s/g,""),phone:$("#ph").value.trim()});
+const badProf=p=>!p.first||!p.last?"กรอกชื่อและนามสกุล":!/^[A-Z0-9]{5,20}$/.test(p.code)?"รหัสนักศึกษาไม่ถูกต้อง (ตัวอักษรอังกฤษและตัวเลข เช่น M66151301007)":"";
+
+function viewSignup(){app.innerHTML=`<div class="card narrow"><h2>สมัครใช้งาน</h2><p class="hint">สำหรับนักศึกษา หลังสมัครแล้ว งานบัณฑิตศึกษาจะตรวจรหัสนักศึกษาและอนุมัติก่อนเข้าใช้งาน</p>
+ ${googleOn()?`<button class="btn gbtn" id="gg">${GICON} สมัครด้วยบัญชี Google</button><div class="or">หรือสมัครด้วยอีเมล</div>`:""}
+ ${profFields()}<label for="em">อีเมล</label><input id="em" type="email" autocomplete="email"><div class="row"><div><label for="pw">รหัสผ่าน (อย่างน้อย 8 ตัว)</label><input id="pw" type="password" autocomplete="new-password"></div><div><label for="pw2">ยืนยันรหัสผ่าน</label><input id="pw2" type="password" autocomplete="new-password"></div></div>
+ <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" id="ag" style="width:auto;margin-top:6px"> <span class="hint">ยินยอมให้งานบัณฑิตศึกษาเก็บข้อมูลการทำวิทยานิพนธ์ของฉันในระบบนี้ เพื่อติดตามและสนับสนุนการทำวิทยานิพนธ์ ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 ข้อมูลไม่เปิดเผยต่อบุคคลภายนอก และขอลบข้อมูลได้เมื่อสำเร็จการศึกษาหรือพ้นสภาพ</span></label>
+ <button class="btn p full" id="go">สมัครใช้งาน</button><div class="err" id="er"></div><div class="links"><a href="#" id="back">มีบัญชีแล้ว เข้าสู่ระบบ</a></div></div>`;
+ $("#back").onclick=e=>{e.preventDefault();viewLogin()};if($("#gg"))$("#gg").onclick=()=>GS.google();
+ $("#go").onclick=()=>busy($("#go"),async()=>{const p=readProf(),em=$("#em").value.trim(),pw=$("#pw").value;const er=t=>$("#er").textContent=t;
+  const b=badProf(p);if(b)return er(b);if(!/^\S+@\S+\.\S+$/.test(em))return er("อีเมลไม่ถูกต้อง");if(pw.length<8)return er("รหัสผ่านอย่างน้อย 8 ตัวอักษร");if(pw!==$("#pw2").value)return er("รหัสผ่านทั้งสองช่องไม่ตรงกัน");if(!$("#ag").checked)return er("กรุณายินยอมการเก็บข้อมูลก่อนสมัคร");
+  try{const r=await GS.signup(em,pw,Object.assign(p,{consent:new Date().toISOString()}));if(r&&r.confirmed_at){await GS.login(em,pw);route()}else viewCheckMail(em)}catch(e){er(e.message)}})}
+
+function viewCheckMail(em){app.innerHTML=`<div class="card narrow"><h2>ยืนยันอีเมล</h2><p>ระบบส่งลิงก์ยืนยันไปที่ <b>${esc(em)}</b> แล้ว เปิดอีเมลแล้วกดลิงก์ "Confirm your mail" เพื่อเปิดใช้บัญชี</p><p class="hint">ไม่เห็นอีเมล ให้ดูในโฟลเดอร์จดหมายขยะ (Spam) หรือแท็บโปรโมชัน อีเมลมาจาก Netlify</p><button class="btn full" id="back">กลับไปหน้าเข้าสู่ระบบ</button></div>`;$("#back").onclick=()=>viewLogin()}
+
+function viewForgot(){app.innerHTML=`<div class="card narrow"><h2>ลืมรหัสผ่าน</h2><p class="hint">ใส่อีเมลที่ใช้สมัคร ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ให้</p><label for="em">อีเมล</label><input id="em" type="email"><button class="btn p full" id="go">ส่งลิงก์ตั้งรหัสผ่านใหม่</button><div class="err" id="er"></div><div class="links"><a href="#" id="back">กลับไปหน้าเข้าสู่ระบบ</a></div></div>`;
+ $("#back").onclick=e=>{e.preventDefault();viewLogin()};
+ $("#go").onclick=()=>busy($("#go"),async()=>{try{await GS.recover($("#em").value.trim());app.innerHTML=`<div class="card narrow"><h2>ส่งลิงก์แล้ว</h2><p>ถ้าอีเมลนี้มีบัญชีอยู่ จะได้รับลิงก์ตั้งรหัสผ่านใหม่ภายในไม่กี่นาที (ดูในจดหมายขยะด้วย)</p><button class="btn full" id="back">กลับไปหน้าเข้าสู่ระบบ</button></div>`;$("#back").onclick=()=>viewLogin()}catch(e){$("#er").textContent=e.message}})}
+
+function viewReset(){app.innerHTML=`<div class="card narrow"><h2>ตั้งรหัสผ่านใหม่</h2><label for="pw">รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input id="pw" type="password" autocomplete="new-password"><label for="pw2">ยืนยันรหัสผ่านใหม่</label><input id="pw2" type="password" autocomplete="new-password"><button class="btn p full" id="go">บันทึกรหัสผ่านใหม่</button><div class="err" id="er"></div></div>`;
+ $("#go").onclick=()=>busy($("#go"),async()=>{const a=$("#pw").value;if(a.length<8)return $("#er").textContent="รหัสผ่านอย่างน้อย 8 ตัวอักษร";if(a!==$("#pw2").value)return $("#er").textContent="รหัสผ่านทั้งสองช่องไม่ตรงกัน";try{await GS.setPassword(a);route("ตั้งรหัสผ่านใหม่แล้ว")}catch(e){$("#er").textContent=e.message}})}
+
+function viewPending(me){const need=badProf(me);app.innerHTML=`<div class="card narrow">${me.status==="rejected"?`<h2>ยังไม่ได้รับอนุมัติ</h2><div class="warn">งานบัณฑิตศึกษายังไม่อนุมัติบัญชีนี้ ตรวจชื่อและรหัสนักศึกษาให้ถูกต้อง แล้วกดส่งขออนุมัติอีกครั้ง หรือติดต่องานบัณฑิตศึกษา</div>`:need?`<h2>กรอกข้อมูลให้ครบ</h2><p class="hint">กรอกชื่อและรหัสนักศึกษา เพื่อให้งานบัณฑิตศึกษาตรวจและอนุมัติ</p>`:`<h2>รอการอนุมัติ</h2><div class="ok">ส่งคำขอใช้งานแล้ว งานบัณฑิตศึกษาจะตรวจรหัสนักศึกษาและอนุมัติ เมื่ออนุมัติแล้วเข้าสู่ระบบอีกครั้งจะเข้าใช้งานได้ทันที</div>`}
+ <h3>ข้อมูลของฉัน</h3><p class="hint">${esc(me.email)}</p>${profFields(me)}<div class="acts" style="margin-top:12px"><button class="btn p" id="sv">${me.status==="rejected"?"ส่งขออนุมัติอีกครั้ง":need?"บันทึกและส่งขออนุมัติ":"บันทึกการแก้ไข"}</button><button class="btn" id="re">ตรวจสถานะอีกครั้ง</button><button class="btn" id="lo">ออกจากระบบ</button></div><div class="err" id="er"></div></div>`;
+ $("#lo").onclick=()=>GS.logout();$("#re").onclick=()=>route();
+ $("#sv").onclick=()=>busy($("#sv"),async()=>{const p=readProf(),b=badProf(p);if(b)return $("#er").textContent=b;try{await GS.api("me",{method:"POST",body:Object.assign(p,{again:me.status==="rejected"})});route()}catch(e){$("#er").textContent=e.message}})}
+
+/* ---------- งานบัณฑิต: หน้าหลักและจัดการสมาชิก ---------- */
+let UF="pending",UD=null;
+function viewStaff(me){app.innerHTML=`<div class="acts" style="justify-content:space-between;margin-bottom:12px"><div>👤 ${esc(me.prefix||"")}${esc(me.first||"")} ${esc(me.last||"")} <span class="hint">${esc(me.email)} · งานบัณฑิตศึกษา</span></div><button class="btn s" id="lo">ออกจากระบบ</button></div>
+ <div class="big"><a href="/grad/"><div class="card"><h2>📋 ระบบงานบัณฑิตศึกษา</h2><p class="hint">ทะเบียนนักศึกษา รายงานความก้าวหน้า คำร้อง ปฏิทิน และรายงานการประชุม</p></div></a><a href="#members" id="toM"><div class="card"><h2>👥 จัดการสมาชิก</h2><p class="hint">อนุมัติบัญชีนักศึกษาที่สมัครใหม่ ตรวจรหัสกับทะเบียน</p><div id="pendN"></div></div></a></div>
+ <div class="card" id="mem"><p class="hint">กำลังโหลดรายชื่อสมาชิก…</p></div>`;
+ $("#lo").onclick=()=>GS.logout();$("#toM").onclick=e=>{e.preventDefault();$("#mem").scrollIntoView({behavior:"smooth"})};loadUsers(me)}
+async function loadUsers(me){try{UD=await GS.api("users")}catch(e){$("#mem").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}renderUsers(me)}
+function renderUsers(me){const U=UD.users,reg=new Map(UD.reg.map(r=>[r.code,r.name]));const n=k=>U.filter(u=>k==="all"||(k==="staff"?u.role==="staff":u.role==="student"&&u.status===k)).length;
+ const pn=U.filter(u=>u.status==="pending"&&u.role==="student").length;$("#pendN").innerHTML=pn?`<span class="tag t-warn">รออนุมัติ ${pn} คน</span>`:`<span class="tag t-ok">ไม่มีคำขอค้าง</span>`;
+ const L=U.filter(u=>UF==="all"||(UF==="staff"?u.role==="staff":u.role==="student"&&u.status===UF));
+ const dup=c=>c&&U.filter(u=>u.code===c&&u.role==="student").length>1;
+ $("#mem").innerHTML=`<h2>สมาชิก</h2><div class="tabs">${[["pending","รออนุมัติ"],["approved","อนุมัติแล้ว"],["rejected","ไม่อนุมัติ"],["staff","เจ้าหน้าที่"],["all","ทั้งหมด"]].map(([k,l])=>`<button class="btn s ${UF===k?"p":""}" data-uf="${k}">${l} (${n(k)})</button>`).join("")}<button class="btn s" id="rl">โหลดใหม่</button></div>
+ ${L.length?`<div class="scroll"><table><thead><tr><th>สมัครเมื่อ</th><th>ชื่อ / อีเมล</th><th>รหัสนักศึกษา</th><th>ตรวจกับทะเบียน</th><th></th></tr></thead><tbody>${L.map(u=>{const inReg=reg.get(u.code);return`<tr><td style="white-space:nowrap">${esc(new Date(u.at).toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"2-digit"}))}</td><td>${esc((u.prefix||"")+(u.first||"")+" "+(u.last||""))}<div class="hint">${esc(u.email)}${u.phone?" · "+esc(u.phone):""}</div></td><td>${u.role==="staff"?`<span class="tag t-ok">เจ้าหน้าที่</span>`:esc(u.code||"–")}</td><td>${u.role==="staff"?"":inReg?`<span class="tag t-ok">พบในทะเบียน</span><div class="hint">${esc(inReg)}</div>`:u.code?`<span class="tag t-warn">ไม่พบในทะเบียน</span>`:`<span class="tag t-bad">ไม่มีรหัส</span>`}${dup(u.code)?`<div><span class="tag t-bad">รหัสซ้ำกับบัญชีอื่น</span></div>`:""}</td><td><div class="acts">${UD.admins.includes(u.email)?`<span class="hint">ผู้ดูแลหลัก</span>`:u.role==="staff"?(me.admin?`<button class="btn s" data-ua="student" data-id="${esc(u.id)}">เปลี่ยนเป็นนักศึกษา</button>`:""):`${u.status!=="approved"?`<button class="btn s p" data-ua="approve" data-id="${esc(u.id)}">อนุมัติ</button>`:""}${u.status!=="rejected"?`<button class="btn s d" data-ua="reject" data-id="${esc(u.id)}">${u.status==="approved"?"ระงับ":"ไม่อนุมัติ"}</button>`:""}${me.admin?`<button class="btn s" data-ua="staff" data-id="${esc(u.id)}">ตั้งเป็นเจ้าหน้าที่</button>`:""}`}</div></td></tr>`}).join("")}</tbody></table></div>`:`<p class="hint">ไม่มีรายการ</p>`}
+ <p class="hint">ตรวจรหัสนักศึกษากับทะเบียนในระบบงานบัณฑิตก่อนอนุมัติ ถ้า "ไม่พบในทะเบียน" ให้ตรวจว่าเป็นนักศึกษาจริงหรือเพิ่มในทะเบียนก่อน · ระงับบัญชีแล้ว นักศึกษาเข้าใช้งานไม่ได้ แต่ข้อมูลยังอยู่</p>`;
+ document.querySelectorAll("[data-uf]").forEach(b=>b.onclick=()=>{UF=b.dataset.uf;renderUsers(me)});$("#rl").onclick=()=>loadUsers(me);
+ document.querySelectorAll("[data-ua]").forEach(b=>b.onclick=()=>{const a=b.dataset.ua;if(a==="staff"&&!confirm("ตั้งบัญชีนี้เป็นเจ้าหน้าที่งานบัณฑิต? เจ้าหน้าที่เห็นข้อมูลนักศึกษาทุกคน"))return;if(a==="reject"&&!confirm("ไม่อนุมัติ/ระงับบัญชีนี้?"))return;
+  busy(b,async()=>{try{const r=await GS.api("users",{method:"POST",body:{id:b.dataset.id,action:a}});const i=UD.users.findIndex(u=>u.id===r.user.id);UD.users[i]=r.user;renderUsers(me)}catch(e){alert(e.message)}})})}
+
+async function route(msg){
+ if(!GS.loggedIn())return viewLogin(msg);
+ let me;try{me=await GS.me()}catch(e){if(e.status===401){await GS.logout();return}app.innerHTML=`<div class="card narrow"><h2>เชื่อมต่อระบบไม่สำเร็จ</h2><p class="hint">${esc(e.message)}</p><button class="btn" onclick="location.reload()">ลองใหม่</button></div>`;return}
+ ME=me;if(me.role==="staff"&&me.status==="approved")return viewStaff(me);if(me.status==="approved")return location.replace("/stu/");viewPending(me)}
+
+(async()=>{SET=await GS.settings();const h=GS.fromHash();
+ if(h&&h.kind==="error")return viewLogin(h.msg);
+ if(h&&h.kind==="confirmation_token"){try{await GS.verify(h.token,"signup");return route()}catch(e){return viewLogin(e.message)}}
+ if(h&&h.kind==="recovery_token"){try{await GS.verify(h.token,"recovery");return viewReset()}catch(e){return viewLogin(e.message)}}
+ if(h&&h.kind==="invite_token")return viewLogin("บัญชีนี้ใช้วิธีสมัครเอง กด สมัครใช้งาน ด้วยอีเมลที่ได้รับคำเชิญ");
+ route()})();
+</script></body></html>

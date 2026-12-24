@@ -1,0 +1,8 @@
+{
+  "name": "grad-system",
+  "private": true,
+  "description": "ระบบบัณฑิตศึกษา คณะพลศึกษา มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

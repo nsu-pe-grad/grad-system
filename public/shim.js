@@ -1,0 +1,176 @@
+/* การเข้าสู่ระบบ (Netlify Identity) และตัวเชื่อมแทน claude.ai สำหรับแอปผู้ช่วยวิทยานิพนธ์และระบบงานบัณฑิต */
+(function () {
+  const ID = "/.netlify/identity";
+  const KEY = "gs-auth";
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null") } catch (e) { return null } };
+  const save = t => { try { t ? localStorage.setItem(KEY, JSON.stringify(t)) : localStorage.removeItem(KEY) } catch (e) { } };
+  const withExp = t => Object.assign({}, t, { expires_at: Date.now() + ((+t.expires_in || 3600) - 60) * 1000 });
+  const TH = {
+    "Invalid login credentials": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
+    "No user found with that email, or password invalid.": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
+    "Email not confirmed": "ยังไม่ได้ยืนยันอีเมล ตรวจกล่องจดหมายแล้วกดลิงก์ยืนยันก่อน",
+    "A user with this email address has already been registered": "อีเมลนี้สมัครไว้แล้ว ให้เข้าสู่ระบบ หรือกดลืมรหัสผ่าน",
+    "User not found": "ไม่พบบัญชีนี้",
+    "Signups not allowed for this instance": "ยังไม่เปิดรับสมัคร ติดต่องานบัณฑิตศึกษา"
+  };
+  const thErr = m => { m = String(m || ""); for (const k in TH) if (m.indexOf(k) >= 0) return TH[k]; if (/expired|invalid.*token/i.test(m)) return "ลิงก์หมดอายุหรือใช้ไปแล้ว ขอลิงก์ใหม่อีกครั้ง"; if (/password.*(short|least)/i.test(m)) return "รหัสผ่านสั้นเกินไป (อย่างน้อย 8 ตัวอักษร)"; return m || "ไม่สำเร็จ ลองใหม่อีกครั้ง" };
+  async function call(path, opt) {
+    const r = await fetch(ID + path, opt);
+    let j = null; try { j = await r.json() } catch (e) { }
+    if (!r.ok) throw new Error(thErr(j && (j.error_description || j.msg || j.message || j.error)));
+    return j;
+  }
+  const form = o => ({ method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(o).toString() });
+  const json = (m, o, tok) => ({ method: m, headers: Object.assign({ "Content-Type": "application/json" }, tok ? { Authorization: "Bearer " + tok } : {}), body: JSON.stringify(o) });
+
+  let refreshing = null;
+  async function token() {
+    const t = load();
+    if (!t) return null;
+    if (Date.now() < t.expires_at) return t.access_token;
+    if (!refreshing) refreshing = call("/token", form({ grant_type: "refresh_token", refresh_token: t.refresh_token }))
+      .then(n => { save(withExp(n)); return n.access_token })
+      .catch(() => { save(null); return null })
+      .finally(() => { refreshing = null });
+    return refreshing;
+  }
+  async function api(path, opt) {
+    const tok = await token();
+    if (!tok) throw Object.assign(new Error("กรุณาเข้าสู่ระบบ"), { status: 401 });
+    const o = Object.assign({}, opt || {});
+    o.headers = Object.assign({ Authorization: "Bearer " + tok }, o.body ? { "Content-Type": "application/json" } : {}, o.headers || {});
+    if (o.body && typeof o.body !== "string") o.body = JSON.stringify(o.body);
+    const r = await fetch("/api/" + path, o);
+    const ct = r.headers.get("content-type") || "";
+    const out = ct.indexOf("json") >= 0 ? await r.json().catch(() => ({})) : await r.text();
+    if (!r.ok) throw Object.assign(new Error((out && out.error) || "ระบบขัดข้อง"), { status: r.status });
+    return out;
+  }
+
+  const GS = window.GS = {
+    token, api, thErr,
+    loggedIn: () => !!load(),
+    async login(email, password) { save(withExp(await call("/token", form({ grant_type: "password", username: email, password })))) },
+    async signup(email, password, data) { return call("/signup", json("POST", { email, password, data })) },
+    async verify(tok, type) { const t = await call("/verify", json("POST", { token: tok, type })); if (t && t.access_token) save(withExp(t)); return t },
+    async recover(email) { return call("/recover", json("POST", { email })) },
+    async setPassword(password) { const tok = await token(); return call("/user", json("PUT", { password }, tok)) },
+    async settings() { try { return await call("/settings", { method: "GET" }) } catch (e) { return {} } },
+    google(back) { location.href = ID + "/authorize?provider=google&redirect_to=" + encodeURIComponent(back || location.origin + "/") },
+    fromHash() {
+      const h = new URLSearchParams(location.hash.replace(/^#/, ""));
+      if (h.get("access_token")) { save(withExp({ access_token: h.get("access_token"), refresh_token: h.get("refresh_token"), expires_in: h.get("expires_in") })); history.replaceState(null, "", location.pathname); return { kind: "login" } }
+      for (const k of ["confirmation_token", "recovery_token", "invite_token", "email_change_token"]) if (h.get(k)) { history.replaceState(null, "", location.pathname); return { kind: k, token: h.get(k) } }
+      if (h.get("error_description") || h.get("error")) { history.replaceState(null, "", location.pathname); return { kind: "error", msg: thErr(h.get("error_description") || h.get("error")) } }
+      return null;
+    },
+    async logout() { const tok = await token().catch(() => null); if (tok) fetch(ID + "/logout", { method: "POST", headers: { Authorization: "Bearer " + tok } }).catch(() => { }); save(null); location.href = "/" },
+    me: () => api("me")
+  };
+
+  /* ---------- หน้าแอป: แทนที่ claude.use ---------- */
+  const tag = document.currentScript;
+  const APP = tag && tag.dataset.app;
+  if (!APP) return;
+  if (APP === "grad") { try { sessionStorage.setItem("grad2-ok-staff", "1") } catch (e) { } }
+
+  const READY = (async () => {
+    if (!GS.loggedIn()) { location.replace("/"); return new Promise(() => { }) }
+    let me;
+    try { me = await GS.me() } catch (e) { location.replace("/"); return new Promise(() => { }) }
+    const want = APP === "grad" ? "staff" : "student";
+    if (me.status !== "approved" || me.role !== want) { location.replace("/"); return new Promise(() => { }) }
+    bar(me);
+    return me;
+  })();
+
+  function bar(me) {
+    const b = document.createElement("div");
+    b.id = "gsbar";
+    b.style.cssText = "background:#0b3d2a;color:#e6f2ec;font:14px Sarabun,system-ui,sans-serif;padding:6px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap";
+    const nm = `${me.prefix || ""}${me.first || ""} ${me.last || ""}`.trim() || me.email;
+    b.innerHTML = `<span>👤 ${esc(nm)} <span style="opacity:.75">(${esc(me.email)})</span></span><span style="margin-left:auto"></span>${me.role === "staff" ? `<a href="/" style="color:#ffd76a">จัดการสมาชิก</a>` : ""}<button type="button" style="background:#ffd76a;color:#0b3d2a;border:0;border-radius:6px;padding:3px 10px;font:inherit;cursor:pointer">ออกจากระบบ</button>`;
+    b.querySelector("button").onclick = () => GS.logout();
+    document.body.prepend(b);
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])) }
+  function note(msg, bad) {
+    let n = document.getElementById("gsnote");
+    if (!n) { n = document.createElement("div"); n.id = "gsnote"; n.setAttribute("role", "status"); n.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;padding:10px 18px;border-radius:10px;font:15px Sarabun,system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.2)"; document.body.appendChild(n) }
+    n.textContent = msg; n.style.background = bad ? "#b3261e" : "#0b3d2a"; n.style.color = "#fff"; n.hidden = false;
+    clearTimeout(note.t); note.t = setTimeout(() => { n.hidden = true }, 4500);
+  }
+
+  /* ฐานข้อมูล: รูปแบบเดียวกับ claude.ai (doc/collection) แต่เก็บบน Netlify */
+  const dbCall = (op, path, data) => api("db", { method: "POST", body: { op, app: APP, path, data } });
+  const subs = new Set();
+  const fire = () => subs.forEach(f => { try { f() } catch (e) { } });
+  const snap = (path, r) => ({ id: path.split("/").pop(), exists: !!r.exists, data: () => r.data, metadata: { fromCache: false } });
+  function docRef(path) {
+    return {
+      id: path.split("/").pop(), path,
+      get: async () => snap(path, await dbCall("get", path)),
+      set: async d => { await dbCall("set", path, JSON.parse(JSON.stringify(d))); setTimeout(fire, 5) },
+      delete: async () => { await dbCall("delete", path); setTimeout(fire, 5) },
+      onSnapshot: (next, onErr) => { const f = () => dbCall("get", path).then(r => next(snap(path, r))).catch(e => onErr && onErr(e)); subs.add(f); f(); return () => subs.delete(f) },
+      collection: c => colRef(path + "/" + c)
+    };
+  }
+  function colRef(path) {
+    const q = async () => { const r = await dbCall("list", path); return { docs: (r.docs || []).map(d => snap(path + "/" + d.id, { exists: true, data: d.data })), size: (r.docs || []).length, empty: !(r.docs || []).length } };
+    return { path, doc: id => docRef(path + "/" + id), get: q, onSnapshot: (next, onErr) => { const f = () => q().then(next).catch(e => onErr && onErr(e)); subs.add(f); f(); return () => subs.delete(f) } };
+  }
+  const DB = { doc: docRef, collection: colRef };
+
+  const DL = {
+    save: async ({ filename, data }) => {
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const u = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = u; a.download = filename || "file"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 4000);
+    }
+  };
+
+  /* ระบบงานบัณฑิต: แทนการอ่าน Google Sheet ด้วยข้อมูลจากฐานข้อมูลกลาง */
+  const PET_SHEET = "1dxvbl8jgcSLggJx7rO6fkXJptM8wQwtCoG6pAWbh4t0";
+  const MCP = {
+    callTool: async (server, tool, args) => {
+      if (tool === "download_file_content") {
+        if (args && args.fileId === PET_SHEET) return { content: [{ type: "text", text: "ประทับเวลา\n" }] };
+        return { content: [{ type: "text", text: await api("reports.csv") }] };
+      }
+      throw Object.assign(new Error("ระบบส่งอีเมลยังไม่เปิดในเว็บนี้ (เปิดในระยะที่ 2) ใช้ปุ่ม \"บันทึกภายใน\" ไปก่อน"), { code: "not_available" });
+    }
+  };
+
+  window.claude = {
+    use: async n => {
+      await READY;
+      if (n === "db") return DB;
+      if (n === "user") return { id: async () => APP === "grad" ? "staff" : "u_" + (await READY).id, isOwner: async () => true };
+      if (n === "downloads") return DL;
+      if (n === "mcp") return APP === "grad" ? MCP : null;
+      return null;
+    }
+  };
+
+  /* ระบบงานบัณฑิต: ปุ่มออกจากระบบในเมนู → ออกจากบัญชีของเว็บ */
+  if (APP === "grad") document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("#logout");
+    if (!b) return;
+    e.preventDefault(); e.stopImmediatePropagation(); GS.logout();
+  }, true);
+
+  /* นักศึกษา: ปุ่มส่งรายงาน (เดิมเปิด Google Form) → ส่งเข้าฐานข้อมูลกลางโดยตรง */
+  const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSctqgRFXsctLMZdyXfjPuOwZDFmzu75z6r0RCx-vxTx_iA7cQ/viewform";
+  const FE = { 1533529466: "code", 295168535: "prefix", 484241585: "first", 2008114866: "last", 286447160: "cohort", 205872777: "phone", 1848394784: "email", 1585339835: "type", 1610798711: "note", 439789795: "data" };
+  if (APP === "stu") document.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.href.indexOf(FORM) !== 0) return;
+    e.preventDefault();
+    const u = new URL(a.href), fields = {};
+    u.searchParams.forEach((v, k) => { const m = /^entry\.(\d+)$/.exec(k); if (m && FE[m[1]]) fields[FE[m[1]]] = v });
+    note("กำลังส่งรายงานถึงงานบัณฑิต…");
+    api("report", { method: "POST", body: { fields } }).then(() => note("ส่งรายงานถึงงานบัณฑิตแล้ว")).catch(er => note("ส่งไม่สำเร็จ: " + er.message, true));
+  }, true);
+})();
