@@ -1,6 +1,6 @@
 /* API ระบบบัณฑิตศึกษา: สมาชิก ฐานข้อมูล รายงานความก้าวหน้า
    ทุกคำขอต้องมี Authorization: Bearer <token ของ Netlify Identity> */
-const { connectLambda, getStore } = require("@netlify/blobs");
+import { getStore } from "@netlify/blobs";
 
 const ADMINS = () => String(process.env.ADMIN_EMAILS || "med.spb01@gmail.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
 const store = n => getStore({ name: n, consistency: "strong" });
@@ -150,26 +150,49 @@ async function updateMe(body, me) {
   return J(200, Object.assign(rec, { admin: me.admin }));
 }
 
-exports.handler = async (event, context) => {
-  connectLambda(event);
-  const user = context.clientContext && context.clientContext.user;
-  if (!user || !user.sub) return err(401, "กรุณาเข้าสู่ระบบ");
-  const route = String(event.path || "").replace(/^.*\/(api|functions\/api)\/?/, "").replace(/\/$/, "");
+/* ตรวจโทเค็นกับ Netlify Identity ของเว็บเอง (จำผลไว้ 5 นาที) */
+const TOK = new Map();
+async function userOf(req) {
+  const m = /^Bearer\s+(.+)$/i.exec(req.headers.get("authorization") || "");
+  if (!m) return null;
+  const t = m[1], c = TOK.get(t);
+  if (c && c.exp > Date.now()) return c.user;
+  const origin = new URL(req.url).origin;
+  const r = await fetch(origin + "/.netlify/identity/user", { headers: { Authorization: "Bearer " + t } });
+  if (!r.ok) return null;
+  const u = await r.json();
+  const user = { sub: u.id, email: u.email, user_metadata: u.user_metadata || {}, app_metadata: u.app_metadata || {} };
+  if (TOK.size > 500) TOK.clear();
+  TOK.set(t, { user, exp: Date.now() + 5 * 60 * 1000 });
+  return user;
+}
+const toRes = r => new Response(r.body, { status: r.statusCode, headers: r.headers });
+
+export default async (req) => {
+  let user = null;
+  try { user = await userOf(req) } catch (e) { console.error(e) }
+  if (!user || !user.sub) return toRes(err(401, "กรุณาเข้าสู่ระบบ"));
+  const route = new URL(req.url).pathname.replace(/^\/api\/?/, "").replace(/\/$/, "");
   let body = null;
-  if (event.body) { try { body = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body) } catch (e) { return err(400, "ข้อมูลไม่ถูกต้อง") } }
+  const raw = req.method === "POST" ? await req.text() : "";
+  if (raw) { try { body = JSON.parse(raw) } catch (e) { return toRes(err(400, "ข้อมูลไม่ถูกต้อง")) } }
   try {
     const me = await meOf(user);
-    const M = event.httpMethod;
-    if (route === "me" && M === "GET") return J(200, me);
-    if (route === "me" && M === "POST") return updateMe(body || {}, me);
-    if (route === "db" && M === "POST") return dbOp(body, me);
-    if (route === "report" && M === "POST") return postReport(body, me);
-    if (route === "reports.csv" && M === "GET") return reportsCsv(me);
-    if (route === "users" && M === "GET") return listUsers(me);
-    if (route === "users" && M === "POST") return setUser(body || {}, me);
-    return err(404, "ไม่พบ");
+    const M = req.method;
+    let r;
+    if (route === "me" && M === "GET") r = J(200, me);
+    else if (route === "me" && M === "POST") r = await updateMe(body || {}, me);
+    else if (route === "db" && M === "POST") r = await dbOp(body, me);
+    else if (route === "report" && M === "POST") r = await postReport(body, me);
+    else if (route === "reports.csv" && M === "GET") r = await reportsCsv(me);
+    else if (route === "users" && M === "GET") r = await listUsers(me);
+    else if (route === "users" && M === "POST") r = await setUser(body || {}, me);
+    else r = err(404, "ไม่พบ");
+    return toRes(r);
   } catch (e) {
     console.error(e);
-    return err(500, "ระบบขัดข้อง ลองใหม่อีกครั้ง");
+    return toRes(err(500, "ระบบขัดข้อง ลองใหม่อีกครั้ง"));
   }
 };
+
+export const config = { path: "/api/*" };
