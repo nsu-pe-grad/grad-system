@@ -85,8 +85,25 @@ function viewPending(me){const need=badProf(me);app.innerHTML=`<div class="card 
 let UF="pending",UD=null;
 function viewStaff(me){app.innerHTML=`<div class="acts" style="justify-content:space-between;margin-bottom:12px"><div>👤 ${esc(me.prefix||"")}${esc(me.first||"")} ${esc(me.last||"")} <span class="hint">${esc(me.email)} · งานบัณฑิตศึกษา</span></div><button class="btn s" id="lo">ออกจากระบบ</button></div>
  <div class="big"><a href="/grad/"><div class="card"><h2>📋 ระบบงานบัณฑิตศึกษา</h2><p class="hint">ทะเบียนนักศึกษา รายงานความก้าวหน้า คำร้อง ปฏิทิน และรายงานการประชุม</p></div></a><a href="#members" id="toM"><div class="card"><h2>👥 จัดการสมาชิก</h2><p class="hint">อนุมัติบัญชีนักศึกษาที่สมัครใหม่ ตรวจรหัสกับทะเบียน</p><div id="pendN"></div></div></a></div>
- <div class="card" id="mem"><p class="hint">กำลังโหลดรายชื่อสมาชิก…</p></div>`;
- $("#lo").onclick=()=>GS.logout();$("#toM").onclick=e=>{e.preventDefault();$("#mem").scrollIntoView({behavior:"smooth"})};loadUsers(me)}
+ <div class="card" id="mem"><p class="hint">กำลังโหลดรายชื่อสมาชิก…</p></div><div class="card" id="mailc"></div>`;
+ $("#lo").onclick=()=>GS.logout();$("#toM").onclick=e=>{e.preventDefault();$("#mem").scrollIntoView({behavior:"smooth"})};loadUsers(me);loadMail(me)}
+/* ---------- ตั้งค่าการส่งอีเมลจาก Gmail ของงานบัณฑิต (Apps Script) ---------- */
+async function loadMail(me){let c;try{c=await GS.api("mailcfg")}catch(e){$("#mailc").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+ $("#mailc").innerHTML=`<h2>📧 การส่งอีเมลถึงนักศึกษา</h2>${c.configured?`<div class="ok">เชื่อมแล้ว ส่งจาก <b>${esc(c.email)}</b>${c.quota!=null?` · โควต้าวันนี้เหลือประมาณ ${esc(c.quota)} ฉบับ`:""}${c.at?` · ตรวจล่าสุด ${esc(new Date(c.at).toLocaleString("th-TH"))}`:""}</div>`:`<div class="warn">ยังไม่ได้เชื่อม ระบบงานบัณฑิตจึงยังส่งอีเมลและอ่านชีตคำร้องไม่ได้</div>`}
+ ${me.admin?`<details style="margin-top:12px"${c.configured?"":" open"}><summary><b>${c.configured?"ตั้งค่าใหม่ / เปลี่ยนลิงก์":"วิธีตั้งค่า (ทำครั้งเดียว ประมาณ 5 นาที)"}</b></summary><ol style="margin:10px 0 0 18px">
+ <li>กด <b>สร้างโค้ด</b> แล้วกด <b>คัดลอกโค้ด</b></li>
+ <li>เปิด <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> ด้วยบัญชี <b>med.spb01@gmail.com</b> (โปรเจกต์ใหม่) ลบโค้ดเดิมในไฟล์ Code.gs แล้ววางโค้ดที่คัดลอก กด 💾 บันทึก ตั้งชื่อโปรเจกต์ เช่น "ระบบบัณฑิต อีเมล"</li>
+ <li>เลือกฟังก์ชัน <b>setup</b> ที่แถบด้านบน แล้วกด <b>Run</b> → <b>Review permissions</b> → เลือก med.spb01 → ถ้าขึ้น "Google hasn’t verified this app" กด <b>Advanced</b> → <b>Go to … (unsafe)</b> → <b>Allow</b> (เป็นโค้ดของบัญชีคุณเอง)</li>
+ <li>กด <b>Deploy</b> → <b>New deployment</b> → รูปเฟือง เลือก <b>Web app</b> → Execute as: <b>Me</b> · Who has access: <b>Anyone</b> → <b>Deploy</b> → คัดลอก <b>Web app URL</b> (ลงท้ายด้วย /exec)</li>
+ <li>วางลิงก์ในช่องด้านล่าง แล้วกด <b>บันทึกและทดสอบ</b></li></ol>
+ <div class="acts" style="margin-top:10px"><button class="btn" id="mgen">สร้างโค้ด</button><button class="btn" id="mcopy" hidden>คัดลอกโค้ด</button></div><textarea id="mcode" hidden readonly style="width:100%;height:140px;font:12px monospace;margin-top:8px"></textarea>
+ <label for="murl">Web app URL</label><input id="murl" placeholder="https://script.google.com/macros/s/…/exec"><div class="acts" style="margin-top:10px"><button class="btn p" id="msave">บันทึกและทดสอบ</button>${c.configured?`<button class="btn" id="mtest">ทดสอบอีกครั้ง</button>`:""}</div><div class="err" id="mer"></div>
+ <p class="hint">โค้ดนี้มีรหัสลับของระบบ อย่าแชร์ให้คนอื่น · ส่งได้ประมาณ 100 ฉบับต่อวันตามโควต้า Gmail · อีเมลอัปเดตอัตโนมัติจะส่งเข้ากล่องข้อความในเว็บของนักศึกษาแทน ไม่กินโควต้า</p></details>`:`<p class="hint">ผู้ดูแลหลัก (med.spb01) เป็นผู้ตั้งค่าส่วนนี้</p>`}`;
+ if(!me.admin)return;
+ $("#mgen").onclick=()=>busy($("#mgen"),async()=>{try{const r=await GS.api("mailcfg",{method:"POST",body:{action:"gen"}});$("#mcode").value=r.code;$("#mcode").hidden=false;$("#mcopy").hidden=false}catch(e){$("#mer").textContent=e.message}});
+ $("#mcopy").onclick=async()=>{try{await navigator.clipboard.writeText($("#mcode").value);$("#mcopy").textContent="คัดลอกแล้ว ✓"}catch(e){$("#mcode").select();document.execCommand("copy");$("#mcopy").textContent="คัดลอกแล้ว ✓"}};
+ const t=(act)=>async()=>{$("#mer").textContent="";try{await GS.api("mailcfg",{method:"POST",body:{action:act,url:$("#murl").value.trim()}});loadMail(me)}catch(e){$("#mer").textContent=e.message}};
+ $("#msave").onclick=()=>busy($("#msave"),t("url"));if($("#mtest"))$("#mtest").onclick=()=>busy($("#mtest"),t("test"))}
 async function loadUsers(me){try{UD=await GS.api("users")}catch(e){$("#mem").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}renderUsers(me)}
 function renderUsers(me){const U=UD.users,reg=new Map(UD.reg.map(r=>[r.code,r.name]));const n=k=>U.filter(u=>k==="all"||(k==="staff"?u.role==="staff":u.role==="student"&&u.status===k)).length;
  const pn=U.filter(u=>u.status==="pending"&&u.role==="student").length;$("#pendN").innerHTML=pn?`<span class="tag t-warn">รออนุมัติ ${pn} คน</span>`:`<span class="tag t-ok">ไม่มีคำขอค้าง</span>`;
@@ -97,7 +114,7 @@ function renderUsers(me){const U=UD.users,reg=new Map(UD.reg.map(r=>[r.code,r.na
  <p class="hint">ตรวจรหัสนักศึกษากับทะเบียนในระบบงานบัณฑิตก่อนอนุมัติ ถ้า "ไม่พบในทะเบียน" ให้ตรวจว่าเป็นนักศึกษาจริงหรือเพิ่มในทะเบียนก่อน · ระงับบัญชีแล้ว นักศึกษาเข้าใช้งานไม่ได้ แต่ข้อมูลยังอยู่</p>`;
  document.querySelectorAll("[data-uf]").forEach(b=>b.onclick=()=>{UF=b.dataset.uf;renderUsers(me)});$("#rl").onclick=()=>loadUsers(me);
  document.querySelectorAll("[data-ua]").forEach(b=>b.onclick=()=>{const a=b.dataset.ua;if(a==="staff"&&!confirm("ตั้งบัญชีนี้เป็นเจ้าหน้าที่งานบัณฑิต? เจ้าหน้าที่เห็นข้อมูลนักศึกษาทุกคน"))return;if(a==="reject"&&!confirm("ไม่อนุมัติ/ระงับบัญชีนี้?"))return;
-  busy(b,async()=>{try{const r=await GS.api("users",{method:"POST",body:{id:b.dataset.id,action:a}});const i=UD.users.findIndex(u=>u.id===r.user.id);UD.users[i]=r.user;renderUsers(me)}catch(e){alert(e.message)}})})}
+  busy(b,async()=>{try{const r=await GS.api("users",{method:"POST",body:{id:b.dataset.id,action:a,origin:location.origin}});const i=UD.users.findIndex(u=>u.id===r.user.id);UD.users[i]=r.user;renderUsers(me)}catch(e){alert(e.message)}})})}
 
 async function route(msg){
  if(!GS.loggedIn())return viewLogin(msg);
@@ -108,6 +125,7 @@ async function route(msg){
  if(h&&h.kind==="error")return viewLogin(h.msg);
  if(h&&h.kind==="confirmation_token"){try{await GS.verify(h.token,"signup");return route()}catch(e){return viewLogin(e.message)}}
  if(h&&h.kind==="recovery_token"){try{await GS.verify(h.token,"recovery");return viewReset()}catch(e){return viewLogin(e.message)}}
+ if(h&&h.kind==="email_change_token"){try{await GS.verify(h.token,"email_change");return route("เปลี่ยนอีเมลแล้ว")}catch(e){return viewLogin(e.message)}}
  if(h&&h.kind==="invite_token")return viewLogin("บัญชีนี้ใช้วิธีสมัครเอง กด สมัครใช้งาน ด้วยอีเมลที่ได้รับคำเชิญ");
  route()})();
 </script></body></html>

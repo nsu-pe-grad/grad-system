@@ -81,6 +81,7 @@
     const want = APP === "grad" ? "staff" : "student";
     if (me.status !== "approved" || me.role !== want) { location.replace("/"); return new Promise(() => { }) }
     bar(me);
+    if (APP === "stu") { try { window.__SIGPUB = (await api("sigpub")).pk } catch (e) { } }
     return me;
   })();
 
@@ -135,11 +136,25 @@
   const PET_SHEET = "1dxvbl8jgcSLggJx7rO6fkXJptM8wQwtCoG6pAWbh4t0";
   const MCP = {
     callTool: async (server, tool, args) => {
-      if (tool === "download_file_content") {
-        if (args && args.fileId === PET_SHEET) return { content: [{ type: "text", text: "ประทับเวลา\n" }] };
-        return { content: [{ type: "text", text: await api("reports.csv") }] };
+      args = args || {};
+      if (tool === "download_file_content" || tool === "read_file_content") {
+        const text = args.fileId === PET_SHEET ? await api("sheet?id=" + PET_SHEET) : await api("reports.csv");
+        return { content: [{ type: "text", text }] };
       }
-      throw Object.assign(new Error("ระบบส่งอีเมลยังไม่เปิดในเว็บนี้ (เปิดในระยะที่ 2) ใช้ปุ่ม \"บันทึกภายใน\" ไปก่อน"), { code: "not_available" });
+      if (tool === "send_message" || tool === "create_draft") {
+        const r = await api("mail", { method: "POST", body: { tool, to: args.to, subject: args.subject, body: args.body } });
+        return { content: [{ type: "text", text: r.web ? "ส่งเข้ากล่องข้อความในเว็บแล้ว" : "ส่งแล้ว" }] };
+      }
+      throw Object.assign(new Error("เครื่องมือนี้ไม่มีในเว็บ"), { code: "not_available" });
+    }
+  };
+  /* นักศึกษา: กล่องข้อความจากงานบัณฑิต (แทน Gmail) */
+  let BOX = null;
+  const STU_MCP = {
+    callTool: async (server, tool, args) => {
+      if (tool === "search_threads") { BOX = (await api("inbox")).msgs || []; return { threads: BOX.map(m => ({ id: m.id })) } }
+      if (tool === "get_thread") { const m = (BOX || []).find(x => x.id === (args || {}).threadId); return { messages: m ? [{ subject: m.subject, plaintextBody: m.body }] : [] } }
+      throw Object.assign(new Error("เครื่องมือนี้ไม่มีในเว็บ"), { code: "not_available" });
     }
   };
 
@@ -149,7 +164,7 @@
       if (n === "db") return DB;
       if (n === "user") return { id: async () => APP === "grad" ? "staff" : "u_" + (await READY).id, isOwner: async () => true };
       if (n === "downloads") return DL;
-      if (n === "mcp") return APP === "grad" ? MCP : null;
+      if (n === "mcp") return APP === "grad" ? MCP : STU_MCP;
       return null;
     }
   };

@@ -368,7 +368,7 @@ async function start(){STUDIO={};S.stages=S.stages||{};S.advising=S.advising||[]
  await libLoad();await jamLoad();if(await closeGate())return;if(!S.agreeAt||(S.agreeV||0)<AGREE_V)return agreeGate();
  $("#who").textContent=`${fullName(S)} · ${S.code}`;buildNav();if(!IV)IV=setInterval(updBar,15000);
  const h=(location.hash||"").slice(1);show(NAVS.some(n=>n[0]===h)?h:"progress");
- if(!S.gmailAt||Date.now()-Date.parse(S.gmailAt)>30*6e4)setTimeout(()=>gmailSync(false),1500)}
+ if(!S.gmailAt||Date.now()-Date.parse(S.gmailAt)>6e4)setTimeout(()=>gmailSync(false),1500)}
 function buildNav(){$("#nav").innerHTML=NAVS.map(([v,l])=>`<button data-v="${v}" ${v==="set"?'style="margin-left:auto"':""}>${l}</button>`).join("");$("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>show(b.dataset.v))}
 function show(v){view=v;$("#gate").hidden=true;document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="v-"+v));$("#nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.v===v?"page":"false"));if(v!=="guide")try{history.replaceState(null,"","#"+v)}catch(e){}if(RENDER[v])RENDER[v]();setTimeout(updBar,0);window.scrollTo(0,0)}
 let saveT=null;function saveS(){clearTimeout(saveT);saveT=setTimeout(()=>db.doc("me/profile").set(clean(S)).catch(()=>toast("บันทึกไม่สำเร็จ")),700);setTimeout(updBar,800)}
@@ -987,7 +987,7 @@ function retTag(p){if(!p[2])return"";if(p[2]==="ok")return` <span class="tag t-o
 function retWarn(s){const L=(s.pets||[]).filter(p=>p[2]&&p[2]!=="ok");return L.length?`<div class="warn">มีคำร้องถูกตีกลับ ${L.length} ฉบับ: ${L.map(p=>`${esc(p[0])} (แก้ภายใน ${esc(th(p[2]))})`).join(", ")} — ดูเหตุผลที่ "อัปเดตจากงานบัณฑิต" แก้แล้วยื่นใหม่ภายใน 15 วัน</div>`:""}
 function officeCard(s){const M=(s.officeMsgs||[]).slice().reverse();return`<div class="card" style="margin-top:14px"><h2>อัปเดตจากงานบัณฑิต</h2>
  <p class="hint">เมื่อได้รับอีเมลจากงานบัณฑิตที่มี "รหัสอัปเดต" (ขึ้นต้นด้วย GS2-) ให้คัดลอกมาวางที่นี่ ระบบจะรับข้อความ สถานะคำร้องที่งานบัณฑิตได้รับ รอบการส่งรายงาน และปฏิทินบัณฑิตศึกษา (แสดงในกำหนดการและเส้นตาย)</p>
- <div class="acts"><button class="btn p" id="syncGm">ตรวจอีเมลจากงานบัณฑิตตอนนี้</button><span class="hint" id="gmSt">${s.gmailAt?`ตรวจ Gmail ล่าสุด ${esc(new Date(s.gmailAt).toLocaleString("th-TH"))}`:""}</span></div>
+ <div class="acts"><button class="btn p" id="syncGm">ตรวจข้อความจากงานบัณฑิตตอนนี้</button><span class="hint" id="gmSt">${s.gmailAt?`ตรวจข้อความล่าสุด ${esc(new Date(s.gmailAt).toLocaleString("th-TH"))}`:""}</span></div>
  <p class="hint" style="margin:6px 0">ถ้าเชื่อม Gmail ในบัญชี claude.ai ไว้ ระบบรับอัปเดตจากอีเมลของงานบัณฑิตให้เองทุกครั้งที่เปิด ถ้าไม่ได้เชื่อม ให้คัดลอกรหัสหรือทั้งอีเมลมาวางที่นี่</p>
  <div class="acts"><input id="syncIn" style="flex:1 1 260px" placeholder="วางรหัสอัปเดต หรือวางทั้งอีเมลก็ได้"><button class="btn" id="syncOk">อัปเดต</button></div>
  ${s.office?.at?`<p class="hint">อัปเดตล่าสุดจากงานบัณฑิต ${esc(new Date(s.office.at).toLocaleString("th-TH"))}</p>`:""}
@@ -995,7 +995,7 @@ function officeCard(s){const M=(s.officeMsgs||[]).slice().reverse();return`<div 
  ${M.length?`<h3 style="margin-top:8px">ข้อความจากงานบัณฑิต</h3>${M.slice(0,5).map(m=>`<div class="li"><span class="date">${esc(th(String(m.t).slice(0,10)))}</span><div class="m" style="white-space:pre-wrap">${esc(m.m)}</div></div>`).join("")}`:""}</div>`}
 function bindOffice(h){const b=h.querySelector("#syncOk");if(!b)return;b.onclick=()=>applySync(h.querySelector("#syncIn").value,false);const g=h.querySelector("#syncGm");if(g)g.onclick=()=>gmailSync(true)}
 async function applySync(raw,quiet){const M=[...String(raw).matchAll(/GS2-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/g)];if(!M.length){if(!quiet)toast(/GS1-/.test(raw)?"รหัสนี้เป็นรุ่นเก่า ขอรหัสอัปเดตใหม่จากงานบัณฑิต":"ไม่พบรหัสอัปเดต (ขึ้นต้นด้วย GS2-)");return 0}
- const list=[];let bad=0;for(const[,p,sg]of M){try{const B=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));if(!nacl.sign.detached.verify(new Uint8Array(new TextEncoder().encode(p)),B(sg),B(SIG_PUB))){bad++;continue}const o=b64d(p);if(String(o.c||"").toUpperCase()===String(S.code).toUpperCase())list.push(o)}catch(e){bad++}}
+ const list=[];let bad=0;for(const[,p,sg]of M){try{const B=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));if(![SIG_PUB,window.__SIGPUB].filter(Boolean).some(k=>{try{return nacl.sign.detached.verify(new Uint8Array(new TextEncoder().encode(p)),B(sg),B(k))}catch(e){return false}})){bad++;continue}const o=b64d(p);if(String(o.c||"").toUpperCase()===String(S.code).toUpperCase())list.push(o)}catch(e){bad++}}
  if(!list.length){if(!quiet)toast(bad?"รหัสนี้ไม่ได้ออกโดยงานบัณฑิต หรือคัดลอกไม่ครบ ระบบไม่รับ":M.length===1?"รหัสนี้ไม่ใช่ของคุณ":"ไม่พบรหัสที่เป็นของคุณ");return 0}
  list.sort((a,b)=>String(a.t).localeCompare(String(b.t)));const o=list[list.length-1];
  if(S.office?.at&&o.t<=S.office.at){if(!quiet)toast(o.t<S.office.at?"รหัสนี้เก่ากว่าการอัปเดตล่าสุด":"อัปเดตนี้รับไว้แล้ว");return 0}
@@ -1003,14 +1003,14 @@ async function applySync(raw,quiet){const M=[...String(raw).matchAll(/GS2-([A-Za
  S.pets.forEach(([form,d])=>{const k=petStage(form);if(!k||!STAGES.find(z=>z.k===k&&applies(z,S.plan)))return;const x=stg(S,k);if(["ยังไม่เริ่ม","กำลังทำ"].includes(x.status)){x.status="ยื่นแล้ว รอผล";n++}if(!x.submitted&&d)x.submitted=d});
  if(o.m&&!(S.officeMsgs||[]).some(x=>x.t===o.t))S.officeMsgs=(S.officeMsgs||[]).concat({t:o.t,m:String(o.m)}).slice(-20);
  if(o.f&&!S.doneAt){S.doneAt=new Date().toISOString();await db.doc("me/profile").set(clean(S));toast("งานบัณฑิตบันทึกว่าคุณเสร็จสิ้นกระบวนการวิจัยแล้ว");finalPage();return 1}
- saveS();toast(`${quiet?"รับอัปเดตจากงานบัณฑิตทางอีเมลแล้ว":"อัปเดตแล้ว"}${n?` · ปรับสถานะ ${n} ขั้นเป็น "ยื่นแล้ว รอผล"`:""}`);if(view==="progress")RENDER.progress();return 1}
+ saveS();toast(`${quiet?"รับข้อความจากงานบัณฑิตแล้ว":"อัปเดตแล้ว"}${n?` · ปรับสถานะ ${n} ขั้นเป็น "ยื่นแล้ว รอผล"`:""}`);if(view==="progress")RENDER.progress();return 1}
 /* รับรหัสอัปเดตจาก Gmail ของนักศึกษาเองอัตโนมัติ (ถ้าเชื่อม Gmail ไว้) */
 let GMQ=0;async function gmailSync(manual){if(GMQ)return;GMQ=1;const st=document.getElementById("gmSt");const say=t=>{const e=document.getElementById("gmSt");if(e)e.textContent=t};
  try{const m=await claude.use("mcp").catch(()=>null);if(!m){if(manual)toast("ยังไม่ได้เชื่อม Gmail ในบัญชี claude.ai ของคุณ ใช้วิธีวางรหัสแทน");return}
-  say("กำลังตรวจ Gmail…");const r=await m.callTool("Gmail","search_threads",{query:'"GS2" newer_than:180d',pageSize:5,view:"THREAD_VIEW_IDS_ONLY"});
+  say("กำลังตรวจข้อความ…");const r=await m.callTool("Gmail","search_threads",{query:'"GS2" newer_than:180d',pageSize:5,view:"THREAD_VIEW_IDS_ONLY"});
   const ids=[...new Set((JSON.stringify(r?.payload??r).match(/"id"\s*:\s*"([^"]+)"/g)||[]).map(x=>x.split('"')[3]))].slice(0,5);let all="";
   for(const id of ids){try{const t=await m.callTool("Gmail","get_thread",{threadId:id,messageFormat:"PLAIN_TEXT"});all+=" "+JSON.stringify(t?.payload??t)}catch(e){}}
-  S.gmailAt=new Date().toISOString();const got=await applySync(all,true);if(!got){saveS();say(`ตรวจ Gmail ล่าสุด ${new Date().toLocaleString("th-TH")} · ไม่มีอัปเดตใหม่`);if(manual)toast("ไม่มีอัปเดตใหม่ใน Gmail")}}
+  S.gmailAt=new Date().toISOString();const got=await applySync(all,true);if(!got){saveS();say(`ตรวจข้อความล่าสุด ${new Date().toLocaleString("th-TH")} · ไม่มีอัปเดตใหม่`);if(manual)toast("ไม่มีข้อความใหม่จากงานบัณฑิต")}}
  catch(e){say("");if(manual)toast(e?.code==="not_granted"?"ไม่ได้อนุญาตให้อ่าน Gmail ใช้วิธีวางรหัสแทน":"อ่าน Gmail ไม่สำเร็จ ใช้วิธีวางรหัสแทน")}finally{GMQ=0}}
 
 /* ---------- ผลการเรียน ผลสอบภาษาอังกฤษ ผลงานตีพิมพ์ ---------- */
