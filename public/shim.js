@@ -158,6 +158,52 @@
     }
   };
 
+  /* ผู้ช่วย AI: ส่งคำสั่งให้ Claude (claude.ai หรือ Claude in Chrome) แล้ววางคำตอบกลับ */
+  function relay(prompt, wantJson, signal) {
+    return new Promise((resolve, reject) => {
+      const full = wantJson ? prompt + "\n\nตอบกลับเป็น JSON ตามรูปแบบที่กำหนดเท่านั้น ไม่ต้องมีคำอธิบายหรือ ``` ครอบ" : prompt;
+      const ov = document.createElement("div");
+      ov.id = "gsAI"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "ส่งคำสั่งให้ Claude");
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:12px;font:15px/1.6 Sarabun,system-ui,sans-serif";
+      const short = full.length < 6000;
+      ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:760px;width:100%;max-height:94vh;overflow:auto;padding:18px;color:#1d2b24">
+<h2 style="margin:0 0 6px;font:600 19px Prompt,Sarabun,sans-serif;color:#0b3d2a">🤖 ส่งคำสั่งให้ Claude</h2>
+<ol style="margin:0 0 8px 18px;padding:0"><li>กด <b>คัดลอกคำสั่ง</b> แล้ววางในแชท Claude (claude.ai ใช้บัญชีฟรีได้)${short ? ` หรือกด <b>เปิด Claude พร้อมคำสั่ง</b>` : ""}</li><li>คัดลอกคำตอบของ Claude ทั้งหมด มาวางในช่อง <b>คำตอบของ Claude</b> แล้วกด <b>ใช้คำตอบนี้</b></li><li>ถ้าใช้ <b>Claude in Chrome</b>: สั่งว่า “ทำตามคำสั่งในกล่องคำสั่งบนหน้านี้ แล้ววางคำตอบลงช่องคำตอบของ Claude” จากนั้นกด ใช้คำตอบนี้ เอง</li></ol>
+<label for="gsPrompt" style="font-weight:600">คำสั่ง</label><textarea id="gsPrompt" readonly style="width:100%;height:150px;font:13px/1.5 monospace;border:1px solid #d7e3dc;border-radius:8px;padding:8px"></textarea>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button type="button" id="gsCopy" style="font:inherit;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid #0b6b3a;background:#0b6b3a;color:#fff;cursor:pointer">คัดลอกคำสั่ง</button>${short ? `<a id="gsOpen" target="_blank" rel="noopener" style="font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid #d7e3dc;color:#0b6b3a;text-decoration:none">เปิด Claude พร้อมคำสั่ง ↗</a>` : `<a href="https://claude.ai/new" target="_blank" rel="noopener" style="font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid #d7e3dc;color:#0b6b3a;text-decoration:none">เปิด Claude ↗</a>`}</div>
+<label for="gsAnswer" style="font-weight:600">คำตอบของ Claude</label><textarea id="gsAnswer" style="width:100%;height:150px;font:14px/1.5 Sarabun,sans-serif;border:1px solid #d7e3dc;border-radius:8px;padding:8px" placeholder="วางคำตอบของ Claude ที่นี่"></textarea>
+<div id="gsErr" style="color:#b3261e;min-height:1.2em"></div>
+<p style="color:#5b6e65;font-size:13px;margin:4px 0">ห้ามใส่ข้อมูลส่วนบุคคลของผู้เข้าร่วมวิจัยในแชท · AI ช่วยคิดและตรวจ เนื้อหาวิทยานิพนธ์ต้องเป็นของคุณ · ตรวจแหล่งอ้างอิงจริงทุกครั้ง</p>
+<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="gsCancel" style="font:inherit;padding:7px 14px;border-radius:8px;border:1px solid #d7e3dc;background:#fff;cursor:pointer">ยกเลิก</button><button type="button" id="gsUse" style="font:inherit;font-weight:600;padding:7px 14px;border-radius:8px;border:1px solid #e9c14f;background:#ffd76a;color:#0b3d2a;cursor:pointer">ใช้คำตอบนี้</button></div></div>`;
+      document.body.appendChild(ov);
+      const $q = id => ov.querySelector("#" + id);
+      $q("gsPrompt").value = full;
+      if ($q("gsOpen")) $q("gsOpen").href = "https://claude.ai/new?q=" + encodeURIComponent(full);
+      const done = (fn, v) => { ov.remove(); document.removeEventListener("keydown", esc); fn(v) };
+      const esc = e => { if (e.key === "Escape") done(reject, Object.assign(new Error("ยกเลิกแล้ว"), { name: "AbortError" })) };
+      document.addEventListener("keydown", esc);
+      if (signal) signal.addEventListener("abort", () => { if (ov.isConnected) done(reject, Object.assign(new Error("ยกเลิกแล้ว"), { name: "AbortError" })) });
+      $q("gsCopy").onclick = async () => { try { await navigator.clipboard.writeText(full) } catch (e) { $q("gsPrompt").select(); document.execCommand("copy") } $q("gsCopy").textContent = "คัดลอกแล้ว ✓" };
+      $q("gsCancel").onclick = () => done(reject, Object.assign(new Error("ยกเลิกแล้ว"), { name: "AbortError" }));
+      $q("gsUse").onclick = () => {
+        const t = $q("gsAnswer").value.trim();
+        if (!t) { $q("gsErr").textContent = "วางคำตอบของ Claude ก่อน"; return }
+        if (!wantJson) return done(resolve, { text: t, sources: [] });
+        const m = t.replace(/```(?:json)?/gi, "").match(/[\[{][\s\S]*[\]}]/);
+        try { done(resolve, JSON.parse(m ? m[0] : t)) } catch (e) { $q("gsErr").textContent = "คำตอบไม่ใช่ JSON ที่อ่านได้ ให้ขอ Claude ตอบใหม่เป็น JSON เท่านั้น แล้ววางอีกครั้ง" }
+      };
+      setTimeout(() => $q("gsCopy").focus(), 50);
+    });
+  }
+  const SAMPLE = Object.assign(async (messages, opts) => {
+    const L = Array.isArray(messages) ? messages : [{ role: "user", content: String(messages) }];
+    const txt = L.length === 1 ? String(L[0].content) : L.map((m, i) => i === L.length - 1 ? `คำถามล่าสุดของนักศึกษา:\n${m.content}` : `${m.role === "user" ? "นักศึกษา" : "ผู้ช่วย"}: ${m.content}`).join("\n\n");
+    return relay(txt, false, opts && opts.signal);
+  }, {
+    json: (prompt, opts) => relay(String(prompt), true, opts && opts.signal),
+    limits: async () => ({ webSearch: true })
+  });
+
   window.claude = {
     use: async n => {
       await READY;
@@ -165,6 +211,7 @@
       if (n === "user") return { id: async () => APP === "grad" ? "staff" : "u_" + (await READY).id, isOwner: async () => true };
       if (n === "downloads") return DL;
       if (n === "mcp") return APP === "grad" ? MCP : STU_MCP;
+      if (n === "sample") return SAMPLE;
       return null;
     }
   };

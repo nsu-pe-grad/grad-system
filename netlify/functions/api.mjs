@@ -2,6 +2,7 @@
    ทุกคำขอต้องมี Authorization: Bearer <token ของ Netlify Identity> */
 import { getStore } from "@netlify/blobs";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
+import { dumpAll, restoreAll, backupToDrive, backupFailed } from "../lib/backup.mjs";
 
 const ADMINS = () => String(process.env.ADMIN_EMAILS || "med.spb01@gmail.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
 const store = n => getStore({ name: n, consistency: "strong" });
@@ -223,6 +224,7 @@ async function inbox(me) {
 const GAS_CODE = secret => `/* ระบบบัณฑิตศึกษา คณะพลศึกษา: ส่งอีเมลจาก Gmail ของบัญชีนี้ และอ่านชีตคำร้องให้เว็บ grad-system */
 const SECRET = "${secret}";
 const SHEETS = ["${PET_SHEET}", "${OLD_REP}"];
+const FOLDER = "ระบบบัณฑิตศึกษา - สำรองข้อมูล";
 function doPost(e) {
   let q; try { q = JSON.parse(e.postData.contents) } catch (x) { return out({ error: "bad request" }) }
   if (q.secret !== SECRET) return out({ error: "forbidden" });
@@ -233,6 +235,13 @@ function doPost(e) {
       if (q.action === "send") GmailApp.sendEmail(to, q.subject, q.body, opt); else GmailApp.createDraft(to, q.subject, q.body, opt);
       return out({ ok: true, quota: MailApp.getRemainingDailyQuota() });
     }
+    if (q.action === "backup") {
+      const it = DriveApp.getFoldersByName(FOLDER), f = it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER);
+      const file = f.createFile(q.name, q.content, "application/json");
+      const all = []; const fi = f.getFiles(); while (fi.hasNext()) all.push(fi.next());
+      all.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(12).forEach(x => x.setTrashed(true));
+      return out({ ok: true, url: file.getUrl() });
+    }
     if (q.action === "sheet") {
       if (SHEETS.indexOf(q.id) < 0) return out({ error: "sheet not allowed" });
       return out({ ok: true, rows: SpreadsheetApp.openById(q.id).getSheets()[0].getDataRange().getDisplayValues() });
@@ -242,7 +251,7 @@ function doPost(e) {
 }
 function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON) }
 /* กด Run ฟังก์ชันนี้ 1 ครั้งเพื่ออนุญาตสิทธิ์ */
-function setup() { Logger.log(MailApp.getRemainingDailyQuota()); GmailApp.getDrafts(); SHEETS.forEach(id => { try { SpreadsheetApp.openById(id).getName() } catch (x) { Logger.log(id + ": " + x) } }) }
+function setup() { Logger.log(MailApp.getRemainingDailyQuota()); GmailApp.getDrafts(); DriveApp.getRootFolder(); SHEETS.forEach(id => { try { SpreadsheetApp.openById(id).getName() } catch (x) { Logger.log(id + ": " + x) } }) }
 `;
 async function mailSetup(body, me, method) {
   if (me.role !== "staff") return err(403, "เฉพาะงานบัณฑิต");
@@ -275,6 +284,17 @@ async function ensureSig() {
     await db.setJSON(k, d);
   }
   return d;
+}
+
+
+async function backupApi(body, me, method) {
+  if (me.role !== "staff") return err(403, "เฉพาะงานบัณฑิต");
+  if (method === "GET") return J(200, (await store("config").get("backup", { type: "json" })) || {});
+  if (!me.admin) return err(403, "เฉพาะผู้ดูแลหลัก");
+  if (body.action === "drive") { try { return J(200, await backupToDrive(me.email)) } catch (e) { await backupFailed(e, me.email); return err(502, e.message) } }
+  if (body.action === "download") return J(200, await dumpAll());
+  if (body.action === "restore") { try { return J(200, { ok: true, n: await restoreAll(body.data) }) } catch (e) { return err(400, e.message) } }
+  return err(400, "คำสั่งไม่ถูกต้อง");
 }
 
 /* ตรวจโทเค็นกับ Netlify Identity ของเว็บเอง (จำผลไว้ 5 นาที) */
@@ -319,6 +339,7 @@ export default async (req) => {
     else if (route === "mailcfg") r = await mailSetup(body || {}, me, M);
     else if (route === "inbox" && M === "GET") r = await inbox(me);
     else if (route === "sigpub" && M === "GET") r = me.status === "approved" ? J(200, { pk: (await ensureSig()).pk }) : err(403, "ยังไม่ได้รับอนุมัติ");
+    else if (route === "backup") r = await backupApi(body || {}, me, M);
     else r = err(404, "ไม่พบ");
     return toRes(r);
   } catch (e) {

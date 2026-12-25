@@ -85,8 +85,18 @@ function viewPending(me){const need=badProf(me);app.innerHTML=`<div class="card 
 let UF="pending",UD=null;
 function viewStaff(me){app.innerHTML=`<div class="acts" style="justify-content:space-between;margin-bottom:12px"><div>👤 ${esc(me.prefix||"")}${esc(me.first||"")} ${esc(me.last||"")} <span class="hint">${esc(me.email)} · งานบัณฑิตศึกษา</span></div><button class="btn s" id="lo">ออกจากระบบ</button></div>
  <div class="big"><a href="/grad/"><div class="card"><h2>📋 ระบบงานบัณฑิตศึกษา</h2><p class="hint">ทะเบียนนักศึกษา รายงานความก้าวหน้า คำร้อง ปฏิทิน และรายงานการประชุม</p></div></a><a href="#members" id="toM"><div class="card"><h2>👥 จัดการสมาชิก</h2><p class="hint">อนุมัติบัญชีนักศึกษาที่สมัครใหม่ ตรวจรหัสกับทะเบียน</p><div id="pendN"></div></div></a></div>
- <div class="card" id="mem"><p class="hint">กำลังโหลดรายชื่อสมาชิก…</p></div><div class="card" id="mailc"></div>`;
- $("#lo").onclick=()=>GS.logout();$("#toM").onclick=e=>{e.preventDefault();$("#mem").scrollIntoView({behavior:"smooth"})};loadUsers(me);loadMail(me)}
+ <div class="card" id="mem"><p class="hint">กำลังโหลดรายชื่อสมาชิก…</p></div><div class="card" id="mailc"></div><div class="card" id="bkc"></div>`;
+ $("#lo").onclick=()=>GS.logout();$("#toM").onclick=e=>{e.preventDefault();$("#mem").scrollIntoView({behavior:"smooth"})};loadUsers(me);loadMail(me);loadBk(me)}
+/* ---------- สำรองข้อมูล ---------- */
+async function loadBk(me){let b={};try{b=await GS.api("backup")}catch(e){}
+ $("#bkc").innerHTML=`<h2>💾 สำรองข้อมูล</h2><p class="hint">ระบบสำรองข้อมูลทั้งหมด (สมาชิก ข้อมูลนักศึกษา รายงาน ข้อความ) ลง Google Drive ของ med.spb01 อัตโนมัติทุกวันอาทิตย์ 03:00 น. ในโฟลเดอร์ "ระบบบัณฑิตศึกษา - สำรองข้อมูล" เก็บ 12 ครั้งล่าสุด (ต้องเชื่อม Apps Script ก่อน)</p>
+ ${b.at?(b.ok?`<div class="ok">สำรองล่าสุด ${esc(new Date(b.at).toLocaleString("th-TH"))} · ${Math.round((b.size||0)/1024)} KB${b.file?` · <a href="${esc(b.file)}" target="_blank" rel="noopener">เปิดไฟล์ใน Drive</a>`:""}</div>`:`<div class="warn">สำรองไม่สำเร็จ ${esc(new Date(b.at).toLocaleString("th-TH"))}: ${esc(b.msg)}</div>`):`<div class="warn">ยังไม่เคยสำรอง</div>`}
+ ${me.admin?`<div class="acts" style="margin-top:10px"><button class="btn p" id="bkD">สำรองลง Drive ตอนนี้</button><button class="btn" id="bkF">ดาวน์โหลดไฟล์สำรอง</button><label class="btn d" style="margin:0">กู้คืนจากไฟล์<input type="file" id="bkR" accept=".json" hidden></label></div><div class="err" id="bkE"></div><p class="hint">กู้คืน = เขียนทับข้อมูลในระบบด้วยข้อมูลในไฟล์ ใช้เมื่อข้อมูลเสียหายเท่านั้น</p>`:""}`;
+ if(!me.admin)return;
+ $("#bkD").onclick=()=>busy($("#bkD"),async()=>{$("#bkE").textContent="";try{await GS.api("backup",{method:"POST",body:{action:"drive"}})}catch(e){$("#bkE").textContent=e.message}loadBk(me)});
+ $("#bkF").onclick=()=>busy($("#bkF"),async()=>{try{const d=await GS.api("backup",{method:"POST",body:{action:"download"}});const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:"application/json"}));a.download="grad-system-backup-"+d.at.slice(0,10)+".json";a.click()}catch(e){$("#bkE").textContent=e.message}});
+ $("#bkR").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!confirm("กู้คืนจากไฟล์ "+f.name+"? ข้อมูลในระบบที่มีชื่อเดียวกันจะถูกเขียนทับ"))return;if(prompt('พิมพ์คำว่า "กู้คืน" เพื่อยืนยัน')!=="กู้คืน")return;
+  try{const d=JSON.parse(await f.text());const r=await GS.api("backup",{method:"POST",body:{action:"restore",data:d}});alert("กู้คืนแล้ว "+r.n+" รายการ")}catch(er){$("#bkE").textContent=er.message||"ไฟล์ไม่ถูกต้อง"}}}
 /* ---------- ตั้งค่าการส่งอีเมลจาก Gmail ของงานบัณฑิต (Apps Script) ---------- */
 async function loadMail(me){let c;try{c=await GS.api("mailcfg")}catch(e){$("#mailc").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
  $("#mailc").innerHTML=`<h2>📧 การส่งอีเมลถึงนักศึกษา</h2>${c.configured?`<div class="ok">เชื่อมแล้ว ส่งจาก <b>${esc(c.email)}</b>${c.quota!=null?` · โควต้าวันนี้เหลือประมาณ ${esc(c.quota)} ฉบับ`:""}${c.at?` · ตรวจล่าสุด ${esc(new Date(c.at).toLocaleString("th-TH"))}`:""}</div>`:`<div class="warn">ยังไม่ได้เชื่อม ระบบงานบัณฑิตจึงยังส่งอีเมลและอ่านชีตคำร้องไม่ได้</div>`}
