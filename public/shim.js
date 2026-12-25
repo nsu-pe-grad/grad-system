@@ -73,6 +73,7 @@
   const APP = tag && tag.dataset.app;
   if (!APP) return;
   if (APP === "grad") { try { sessionStorage.setItem("grad2-ok-staff", "1") } catch (e) { } }
+  const PILOT = /pilot/i.test(location.hostname);
 
   const READY = (async () => {
     if (!GS.loggedIn()) { location.replace("/"); return new Promise(() => { }) }
@@ -92,7 +93,9 @@
     const nm = `${me.prefix || ""}${me.first || ""} ${me.last || ""}`.trim() || me.email;
     b.innerHTML = `<span>👤 ${esc(nm)} <span style="opacity:.75">(${esc(me.email)})</span></span><span style="margin-left:auto"></span>${me.role === "staff" ? `<a href="/" style="color:#ffd76a">จัดการสมาชิก</a>` : ""}<button type="button" style="background:#ffd76a;color:#0b3d2a;border:0;border-radius:6px;padding:3px 10px;font:inherit;cursor:pointer">ออกจากระบบ</button>`;
     b.querySelector("button").onclick = () => GS.logout();
+    if (PILOT) b.insertAdjacentHTML("afterbegin", `<span style="background:#ffd76a;color:#0b3d2a;border-radius:6px;padding:1px 8px;font-weight:600">เว็บทดลองใช้</span>`);
     document.body.prepend(b);
+    if (PILOT) fbButton();
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])) }
   function note(msg, bad) {
@@ -223,6 +226,36 @@
     e.preventDefault(); e.stopImmediatePropagation(); GS.logout();
   }, true);
 
+
+  /* ทดลองใช้: ปุ่มแจ้งปัญหา และกันการยื่นคำร้องจริง */
+  function fbButton() {
+    const f = document.createElement("button");
+    f.type = "button"; f.textContent = "🐞 แจ้งปัญหา / ข้อเสนอแนะ";
+    f.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:9998;background:#0b3d2a;color:#fff;border:0;border-radius:22px;padding:9px 16px;font:600 14px Sarabun,system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.25);cursor:pointer";
+    f.onclick = () => {
+      const ov = document.createElement("div");
+      ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+      ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10001;display:flex;align-items:center;justify-content:center;padding:12px;font:15px/1.6 Sarabun,system-ui,sans-serif";
+      ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:520px;width:100%;padding:18px"><h2 style="margin:0 0 8px;font:600 18px Prompt,Sarabun,sans-serif;color:#0b3d2a">แจ้งปัญหา / ข้อเสนอแนะ</h2>
+<label for="fbK" style="font-weight:600">ประเภท</label><select id="fbK" style="width:100%;font:inherit;padding:7px;border:1px solid #d7e3dc;border-radius:8px"><option>ใช้งานไม่ได้/ผิดพลาด</option><option>ใช้ยาก/ไม่เข้าใจ</option><option>ผู้ช่วย AI</option><option>ข้อเสนอแนะ</option></select>
+<label for="fbT" style="font-weight:600;display:block;margin-top:8px">รายละเอียด (ทำอะไรอยู่ เกิดอะไรขึ้น)</label><textarea id="fbT" style="width:100%;height:120px;font:inherit;border:1px solid #d7e3dc;border-radius:8px;padding:8px"></textarea>
+<div id="fbE" style="color:#b3261e;min-height:1.2em"></div><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="fbX" style="font:inherit;padding:7px 14px;border-radius:8px;border:1px solid #d7e3dc;background:#fff;cursor:pointer">ยกเลิก</button><button type="button" id="fbS" style="font:inherit;font-weight:600;padding:7px 14px;border-radius:8px;border:0;background:#0b6b3a;color:#fff;cursor:pointer">ส่ง</button></div></div>`;
+      document.body.appendChild(ov);
+      ov.querySelector("#fbX").onclick = () => ov.remove();
+      ov.querySelector("#fbS").onclick = async () => {
+        try { await api("feedback", { method: "POST", body: { text: ov.querySelector("#fbT").value, kind: ov.querySelector("#fbK").value, page: APP + (location.hash || "") } }); ov.remove(); note("ส่งแล้ว ขอบคุณที่ช่วยปรับปรุงระบบ") }
+        catch (e) { ov.querySelector("#fbE").textContent = e.message }
+      };
+      setTimeout(() => ov.querySelector("#fbT").focus(), 50);
+    };
+    document.body.appendChild(f);
+  }
+  if (PILOT) document.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!a || a.href.indexOf("https://docs.google.com/forms/") !== 0 || a.href.indexOf("1FAIpQLSctqgRFXsctLMZdyXfjPuOwZDFmzu75z6r0RCx-vxTx_iA7cQ") >= 0) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    note("เว็บทดลองใช้: ไม่ต้องยื่นคำร้องหรือแบบฟอร์มจริง");
+  }, true);
   /* นักศึกษา: ปุ่มส่งรายงาน (เดิมเปิด Google Form) → ส่งเข้าฐานข้อมูลกลางโดยตรง */
   const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSctqgRFXsctLMZdyXfjPuOwZDFmzu75z6r0RCx-vxTx_iA7cQ/viewform";
   const FE = { 1533529466: "code", 295168535: "prefix", 484241585: "first", 2008114866: "last", 286447160: "cohort", 205872777: "phone", 1848394784: "email", 1585339835: "type", 1610798711: "note", 439789795: "data" };

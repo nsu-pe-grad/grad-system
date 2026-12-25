@@ -4,6 +4,7 @@ import { getStore } from "@netlify/blobs";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
 import { dumpAll, restoreAll, backupToDrive, backupFailed } from "../lib/backup.mjs";
 
+let PILOT = false;
 const ADMINS = () => String(process.env.ADMIN_EMAILS || "med.spb01@gmail.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
 const store = n => getStore({ name: n, consistency: "strong" });
 const J = (code, body, extra) => ({ statusCode: code, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, extra || {}), body: JSON.stringify(body) });
@@ -25,7 +26,7 @@ async function meOf(user) {
       id, email,
       prefix: clip(m.prefix, 40), first: clip(m.first || m.full_name, 80), last: clip(m.last, 80),
       code: CODE_RE.test(String(m.code || "").toUpperCase()) ? String(m.code).toUpperCase() : "",
-      phone: clip(m.phone, 20),
+      phone: clip(m.phone, 20), group: /^[1-9]$/.test(String(m.group || "")) ? String(m.group) : "",
       role: isAdmin ? "staff" : "student",
       status: isAdmin ? "approved" : "pending",
       at: new Date().toISOString()
@@ -91,6 +92,7 @@ async function postReport(body, me) {
   const r = {};
   REP_COLS.forEach(k => { r[k] = clip(f[k], k === "data" ? 20000 : k === "note" ? 2000 : 300); });
   if (me.code) r.code = me.code;
+  if (PILOT && me.group) r.cohort = me.group;
   if (!r.code) return err(400, "ยังไม่มีรหัสนักศึกษา");
   r.uid = me.id; r.acct = me.email; r.at = new Date().toISOString();
   await store("reports").setJSON(`${r.at}_${me.id}`, r);
@@ -149,6 +151,7 @@ async function updateMe(body, me) {
   const users = store("users");
   const rec = await users.get(me.id, { type: "json" });
   ["prefix", "first", "last", "phone"].forEach(k => { if (body[k] !== undefined) rec[k] = clip(body[k], k === "phone" ? 20 : 80); });
+  if (body.group !== undefined && /^[1-9]?$/.test(String(body.group))) rec.group = String(body.group);
   if (body.code !== undefined && rec.status !== "approved") {
     const c = String(body.code).toUpperCase().replace(/\s/g, "");
     if (c && !CODE_RE.test(c)) return err(400, "รหัสนักศึกษาไม่ถูกต้อง");
@@ -297,6 +300,33 @@ async function backupApi(body, me, method) {
   return err(400, "คำสั่งไม่ถูกต้อง");
 }
 
+
+/* ---------- ทดลองใช้: แจ้งปัญหา และลบข้อมูลทดลองทั้งหมด ---------- */
+async function feedback(body, me, method) {
+  const st = store("feedback");
+  if (method === "POST") {
+    if (me.status !== "approved") return err(403, "ยังไม่ได้รับอนุมัติ");
+    const t = clip(body.text, 2000).trim(); if (!t) return err(400, "พิมพ์รายละเอียดก่อน");
+    const at = new Date().toISOString();
+    await st.setJSON(at + "_" + me.id, { at, text: t, page: clip(body.page, 80), kind: clip(body.kind, 20), role: me.role, group: me.group || "", name: `${me.prefix || ""}${me.first || ""} ${me.last || ""}`.trim(), email: me.email });
+    return J(200, { ok: true });
+  }
+  if (me.role !== "staff") return err(403, "เฉพาะผู้ดูแล");
+  const { blobs } = await st.list();
+  const L = (await Promise.all(blobs.map(b => st.get(b.key, { type: "json" })))).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
+  return J(200, { items: L });
+}
+async function pilotWipe(me) {
+  if (!PILOT) return err(400, "ใช้ได้เฉพาะเว็บทดลอง");
+  if (!me.admin) return err(403, "เฉพาะผู้ดูแลหลัก");
+  let n = 0;
+  for (const name of ["db", "reports", "msgs", "feedback", "users"]) {
+    const st = store(name), { blobs } = await st.list();
+    for (const b of blobs) { if (name === "users" && b.key === me.id) continue; await st.delete(b.key); n++ }
+  }
+  return J(200, { ok: true, n });
+}
+
 /* ตรวจโทเค็นกับ Netlify Identity ของเว็บเอง (จำผลไว้ 5 นาที) */
 const TOK = new Map();
 async function userOf(req) {
@@ -316,6 +346,7 @@ async function userOf(req) {
 const toRes = r => new Response(r.body, { status: r.statusCode, headers: r.headers });
 
 export default async (req) => {
+  PILOT = /pilot/i.test(new URL(req.url).hostname);
   let user = null;
   try { user = await userOf(req) } catch (e) { console.error(e) }
   if (!user || !user.sub) return toRes(err(401, "กรุณาเข้าสู่ระบบ"));
@@ -340,6 +371,8 @@ export default async (req) => {
     else if (route === "inbox" && M === "GET") r = await inbox(me);
     else if (route === "sigpub" && M === "GET") r = me.status === "approved" ? J(200, { pk: (await ensureSig()).pk }) : err(403, "ยังไม่ได้รับอนุมัติ");
     else if (route === "backup") r = await backupApi(body || {}, me, M);
+    else if (route === "feedback") r = await feedback(body || {}, me, M);
+    else if (route === "pilotwipe" && M === "POST") r = await pilotWipe(me);
     else r = err(404, "ไม่พบ");
     return toRes(r);
   } catch (e) {
