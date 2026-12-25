@@ -308,7 +308,7 @@ async function feedback(body, me, method) {
     if (me.status !== "approved") return err(403, "ยังไม่ได้รับอนุมัติ");
     const t = clip(body.text, 2000).trim(); if (!t) return err(400, "พิมพ์รายละเอียดก่อน");
     const at = new Date().toISOString();
-    await st.setJSON(at + "_" + me.id, { at, text: t, page: clip(body.page, 80), kind: clip(body.kind, 20), role: me.role, group: me.group || "", name: `${me.prefix || ""}${me.first || ""} ${me.last || ""}`.trim(), email: me.email });
+    await st.setJSON(at + "_" + me.id, { at, text: t, page: clip(body.page, 80), kind: clip(body.kind, 20), role: me.role, group: me.group || "" });
     return J(200, { ok: true });
   }
   if (me.role !== "staff") return err(403, "เฉพาะผู้ดูแล");
