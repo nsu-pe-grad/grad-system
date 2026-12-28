@@ -146,7 +146,7 @@ async function setUser(body, me) {
   await audit(me, { approve: "อนุมัติสมาชิก", reject: "ไม่อนุมัติสมาชิก", pending: "ตั้งสมาชิกเป็นรออนุมัติ", staff: "ตั้งเป็นเจ้าหน้าที่", student: "ตั้งเป็นนักศึกษา" }[a], rec.email, rec.code ? "รหัส " + rec.code : "");
   if (a === "approve" && body.origin) {
     const nm = `${rec.prefix || ""}${rec.first || ""} ${rec.last || ""}`.trim();
-    try { await gas("send", { to: [rec.email], subject: "บัญชีระบบบัณฑิตศึกษาได้รับอนุมัติแล้ว", body: `เรียน ${nm}\n\nงานบัณฑิตศึกษาอนุมัติบัญชีของคุณแล้ว เข้าใช้งานผู้ช่วยวิทยานิพนธ์ได้ที่ ${String(body.origin).slice(0, 80)}\n\nงานบัณฑิตศึกษา คณะพลศึกษา มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี` }) } catch (e) { }
+    try { await gas("send", { to: [rec.email], subject: "บัญชีระบบบัณฑิตศึกษาได้รับอนุมัติแล้ว", body: `แจ้ง ${nm}\n\nงานบัณฑิตศึกษาอนุมัติบัญชีของคุณแล้ว เข้าใช้งานผู้ช่วยวิทยานิพนธ์ได้ที่ ${String(body.origin).slice(0, 80)}\n\nงานบัณฑิตศึกษา คณะพลศึกษา มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี` }) } catch (e) { }
   }
   return J(200, { ok: true, user: rec });
 }
