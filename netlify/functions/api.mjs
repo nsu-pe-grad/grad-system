@@ -3,6 +3,7 @@
 import { getStore } from "@netlify/blobs";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
 import { dumpAll, restoreAll, backupToDrive, backupFailed } from "../lib/backup.mjs";
+import { audit, auditApi } from "../lib/audit.mjs";
 
 let PILOT = false;
 const ADMINS = () => String(process.env.ADMIN_EMAILS || "med.spb01@gmail.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
@@ -63,9 +64,10 @@ async function dbOp(body, me) {
     const s = JSON.stringify(body.data == null ? null : body.data);
     if (s.length > MAX_DOC) return err(413, "ข้อมูลใหญ่เกินไป");
     await db.set(key, s);
+    if (app === "grad") await audit(me, "แก้ข้อมูล", path, "", true);
     return J(200, { ok: true });
   }
-  if (op === "delete") { await db.delete(key); return J(200, { ok: true }); }
+  if (op === "delete") { await db.delete(key); if (app === "grad") await audit(me, "ลบข้อมูล", path); return J(200, { ok: true }); }
   if (op === "list") {
     const pre = key + "/";
     const { blobs } = await db.list({ prefix: pre });
@@ -141,6 +143,7 @@ async function setUser(body, me) {
   if (body.code !== undefined) { const c = String(body.code).toUpperCase().replace(/\s/g, ""); if (c && !CODE_RE.test(c)) return err(400, "รหัสนักศึกษาไม่ถูกต้อง"); rec.code = c; }
   rec.by = me.email; rec.byAt = new Date().toISOString();
   await users.setJSON(rec.id, rec);
+  await audit(me, { approve: "อนุมัติสมาชิก", reject: "ไม่อนุมัติสมาชิก", pending: "ตั้งสมาชิกเป็นรออนุมัติ", staff: "ตั้งเป็นเจ้าหน้าที่", student: "ตั้งเป็นนักศึกษา" }[a], rec.email, rec.code ? "รหัส " + rec.code : "");
   if (a === "approve" && body.origin) {
     const nm = `${rec.prefix || ""}${rec.first || ""} ${rec.last || ""}`.trim();
     try { await gas("send", { to: [rec.email], subject: "บัญชีระบบบัณฑิตศึกษาได้รับอนุมัติแล้ว", body: `เรียน ${nm}\n\nงานบัณฑิตศึกษาอนุมัติบัญชีของคุณแล้ว เข้าใช้งานผู้ช่วยวิทยานิพนธ์ได้ที่ ${String(body.origin).slice(0, 80)}\n\nงานบัณฑิตศึกษา คณะพลศึกษา มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี` }) } catch (e) { }
@@ -207,10 +210,11 @@ async function postMail(body, me) {
   const to = (Array.isArray(body.to) ? body.to : [body.to]).map(x => String(x || "").trim()).filter(Boolean);
   if (!to.length || to.length > 5 || !to.every(x => EMAIL_RE.test(x))) return err(400, "อีเมลผู้รับไม่ถูกต้อง (ส่งได้ครั้งละไม่เกิน 5 คน)");
   const subject = clip(body.subject, 200), text = clip(body.body, 12000), tool = body.tool === "create_draft" ? "draft" : "send";
-  if (subject === AUTO_SUB) { await keepMsg(to, subject, text); return J(200, { ok: true, web: true }) }
+  if (subject === AUTO_SUB) { await keepMsg(to, subject, text); await audit(me, "ส่งข้อความในเว็บ", to.join(", "), subject); return J(200, { ok: true, web: true }) }
   try {
     const j = await gas(tool, { to, subject, body: text });
     if (tool === "send") await keepMsg(to, subject, text);
+    await audit(me, tool === "send" ? "ส่งอีเมล" : "สร้างร่างอีเมล", to.join(", "), subject);
     return J(200, { ok: true, quota: j.quota });
   } catch (e) { return err(e.code === "no_mail" ? 409 : 502, e.message) }
 }
@@ -261,12 +265,12 @@ async function mailSetup(body, me, method) {
   const cfgSt = store("config"), c = await mailCfg();
   if (method === "GET") return J(200, { configured: !!(c.url && c.secret), email: c.email || "", quota: c.quota, at: c.at || "" });
   if (!me.admin) return err(403, "เฉพาะผู้ดูแลหลัก");
-  if (body.action === "gen") { if (!c.secret) { c.secret = randomBytes(24).toString("hex"); await cfgSt.setJSON("mail", c) } return J(200, { code: GAS_CODE(c.secret) }) }
+  if (body.action === "gen") { if (!c.secret) { c.secret = randomBytes(24).toString("hex"); await cfgSt.setJSON("mail", c) } await audit(me, "สร้างโค้ด Apps Script", "", ""); return J(200, { code: GAS_CODE(c.secret) }) }
   if (body.action === "url") {
     const u = String(body.url || "").trim();
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return err(400, "ลิงก์ต้องเป็น https://script.google.com/macros/s/…/exec");
     if (!c.secret) return err(400, "กด สร้างโค้ด ก่อน");
-    c.url = u; await cfgSt.setJSON("mail", c);
+    c.url = u; await cfgSt.setJSON("mail", c); await audit(me, "ตั้งลิงก์ Apps Script", "", "");
   }
   if (body.action === "url" || body.action === "test") {
     try { const j = await gas("ping"); c.email = j.email; c.quota = j.quota; c.at = new Date().toISOString(); await cfgSt.setJSON("mail", c); return J(200, { ok: true, email: j.email, quota: j.quota }) }
@@ -294,9 +298,9 @@ async function backupApi(body, me, method) {
   if (me.role !== "staff") return err(403, "เฉพาะงานบัณฑิต");
   if (method === "GET") return J(200, (await store("config").get("backup", { type: "json" })) || {});
   if (!me.admin) return err(403, "เฉพาะผู้ดูแลหลัก");
-  if (body.action === "drive") { try { return J(200, await backupToDrive(me.email)) } catch (e) { await backupFailed(e, me.email); return err(502, e.message) } }
-  if (body.action === "download") return J(200, await dumpAll());
-  if (body.action === "restore") { try { return J(200, { ok: true, n: await restoreAll(body.data) }) } catch (e) { return err(400, e.message) } }
+  if (body.action === "drive") { await audit(me, "สำรองลง Drive", "", ""); try { return J(200, await backupToDrive(me.email)) } catch (e) { await backupFailed(e, me.email); return err(502, e.message) } }
+  if (body.action === "download") { await audit(me, "ดาวน์โหลดไฟล์สำรองทั้งระบบ", "", ""); return J(200, await dumpAll()) }
+  if (body.action === "restore") { try { const n = await restoreAll(body.data); await audit(me, "กู้คืนจากไฟล์สำรอง", "", `${n} รายการ (สำรองเมื่อ ${clip(body.data && body.data.at, 30)})`); return J(200, { ok: true, n }) } catch (e) { return err(400, e.message) } }
   return err(400, "คำสั่งไม่ถูกต้อง");
 }
 
@@ -320,10 +324,11 @@ async function pilotWipe(me) {
   if (!PILOT) return err(400, "ใช้ได้เฉพาะเว็บทดลอง");
   if (!me.admin) return err(403, "เฉพาะผู้ดูแลหลัก");
   let n = 0;
-  for (const name of ["db", "reports", "msgs", "feedback", "users"]) {
+  for (const name of ["db", "reports", "msgs", "feedback", "users", "audit"]) {
     const st = store(name), { blobs } = await st.list();
     for (const b of blobs) { if (name === "users" && b.key === me.id) continue; await st.delete(b.key); n++ }
   }
+  await audit(me, "ลบข้อมูลทดลองทั้งหมด", "", n + " รายการ");
   return J(200, { ok: true, n });
 }
 
@@ -373,6 +378,7 @@ export default async (req) => {
     else if (route === "backup") r = await backupApi(body || {}, me, M);
     else if (route === "feedback") r = await feedback(body || {}, me, M);
     else if (route === "pilotwipe" && M === "POST") r = await pilotWipe(me);
+    else if (route === "audit") r = await auditApi(body || {}, me, M, J, err);
     else r = err(404, "ไม่พบ");
     return toRes(r);
   } catch (e) {

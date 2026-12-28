@@ -65,7 +65,16 @@
       return null;
     },
     async logout() { const tok = await token().catch(() => null); if (tok) fetch(ID + "/logout", { method: "POST", headers: { Authorization: "Bearer " + tok } }).catch(() => { }); save(null); location.href = "/" },
-    me: () => api("me")
+    me: () => api("me"),
+    /* ข้อความเตือนเรื่องสำรองข้อมูล: ล้มเหลว หรือไม่ได้สำรองเกิน 8 วัน (ปกติสำรองทุกวันอาทิตย์) */
+    bkWarn(b) {
+      if (/pilot/i.test(location.hostname)) return "";
+      if (!b || !b.at) return "ระบบยังไม่เคยสำรองข้อมูล เชื่อม Apps Script แล้วกด สำรองลง Drive ตอนนี้";
+      const when = new Date(b.at).toLocaleString("th-TH");
+      if (!b.ok) return `สำรองข้อมูลไม่สำเร็จ (${when}): ${b.msg || ""}`;
+      if (Date.now() - Date.parse(b.at) > 8 * 864e5) return `ระบบไม่ได้สำรองข้อมูลมาเกิน 8 วันแล้ว (ล่าสุด ${when})`;
+      return "";
+    }
   };
 
   /* ---------- หน้าแอป: แทนที่ claude.use ---------- */
@@ -82,6 +91,8 @@
     const want = APP === "grad" ? "staff" : "student";
     if (me.status !== "approved" || me.role !== want) { location.replace("/"); return new Promise(() => { }) }
     bar(me);
+    window.__GSME = { code: me.code || "", role: me.role };
+    if (APP === "grad") api("backup").then(b => { const w = GS.bkWarn(b); if (!w) return; const d = document.createElement("div"); d.id = "gsbk"; d.setAttribute("role", "alert"); d.style.cssText = "background:#b3261e;color:#fff;font:14px Sarabun,system-ui,sans-serif;padding:6px 14px"; d.innerHTML = `⚠ ${esc(w)} <a href="/#bkc" style="color:#ffd76a">ไปที่กล่องสำรองข้อมูล</a>`; const bb = document.getElementById("gsbar"); bb ? bb.after(d) : document.body.prepend(d) }).catch(() => { });
     if (APP === "stu") { try { window.__SIGPUB = (await api("sigpub")).pk } catch (e) { } }
     return me;
   })();
